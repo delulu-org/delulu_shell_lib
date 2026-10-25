@@ -402,3 +402,23 @@ pub async fn fetch_tv_details(id: u64) -> Result<DetailsPayload, String> {
         raw.tagline,
     ).with_seasons(seasons).with_cast(cast))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_compile_time_injected_gateway_url() {
+        let url = gateway_url();
+        assert!(!url.is_empty(), "Gateway URL must be non-empty");
+        assert!(url.starts_with("https://"), "Gateway URL must start with https://");
+        assert!(!url.ends_with('/'), "Gateway URL must be trimmed of trailing slashes");
+    }
+
+    #[test]
+    fn test_compile_time_injected_hmac_signature() {
+        let sig = compute_signature("/test/path", 1700000000);
+        assert_eq!(sig.len(), 64, "HMAC-SHA256 signature must be 64 hex characters");
+    }
+}
+
