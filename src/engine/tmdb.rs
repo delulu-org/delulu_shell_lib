@@ -25,6 +25,7 @@ pub fn profile_url(path: &str, size: &str) -> String {
 }
 
 fn gateway_url() -> String {
+    #[cfg(debug_assertions)]
     if let Ok(val) = env::var("DELULU_GATEWAY_URL").or_else(|_| env::var("CF_EDGE_GATEWAY")) {
         if !val.is_empty() {
             return val.trim_end_matches('/').to_string();
@@ -35,19 +36,23 @@ fn gateway_url() -> String {
         .to_string()
 }
 
-fn hmac_secret() -> String {
-    if let Ok(val) = env::var("DELULU_HMAC_SECRET") {
-        if !val.is_empty() {
-            return val;
+fn compute_signature(pathname: &str, timestamp: i64) -> String {
+    let payload = format!("{}:{}", pathname, timestamp);
+    
+    #[cfg(debug_assertions)]
+    if let Ok(override_secret) = env::var("DELULU_HMAC_SECRET") {
+        if !override_secret.is_empty() {
+            let mut mac = match HmacSha256::new_from_slice(override_secret.as_bytes()) {
+                Ok(m) => m,
+                Err(_) => return String::new(),
+            };
+            mac.update(payload.as_bytes());
+            return hex::encode(mac.finalize().into_bytes());
         }
     }
-    obfstr::obfstr!(env!("DELULU_HMAC_SECRET")).to_string()
-}
 
-fn compute_signature(pathname: &str, timestamp: i64) -> String {
-    let secret = hmac_secret();
-    let payload = format!("{}:{}", pathname, timestamp);
-    let mut mac = match HmacSha256::new_from_slice(secret.as_bytes()) {
+    let embedded_secret = obfstr::obfbytes!(env!("DELULU_HMAC_SECRET").as_bytes());
+    let mut mac = match HmacSha256::new_from_slice(embedded_secret) {
         Ok(m) => m,
         Err(_) => return String::new(),
     };

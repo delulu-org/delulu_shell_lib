@@ -1,0 +1,25 @@
+{
+  "name": "@delulu/shell",
+  "version": "1.0.0",
+  "description": "Multiplatform TypeScript client bindings for Delulu Shell Tauri Plugin",
+  "main": "./bindings/index.ts",
+  "module": "./bindings/index.ts",
+  "types": "./bindings/index.ts",
+  "exports": {
+    ".": {
+      "types": "./bindings/index.ts",
+      "import": "./bindings/index.ts"
+    },
+    "./*": {
+      "types": "./bindings/*.ts",
+      "import": "./bindings/*.ts"
+    }
+  },
+  "files": [
+    "bindings"
+  ],
+  "peerDependencies": {
+    "@tauri-apps/api": "^2.0.0"
+  }
+}
+

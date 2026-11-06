@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-trigger-deep-link"
+description = "Enables the trigger_deep_link command without any pre-configured scope."
+commands.allow = ["trigger_deep_link"]
+
+[[permission]]
+identifier = "deny-trigger-deep-link"
+description = "Denies the trigger_deep_link command without any pre-configured scope."
+commands.deny = ["trigger_deep_link"]

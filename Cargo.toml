@@ -41,3 +41,20 @@ windows-sys = { version = "0.59", features = [
 [features]
 default = []
 devtools = ["tauri/devtools"]
+
+[profile.dev]
+opt-level = 0
+debug = 1
+codegen-units = 256
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "abort"
+strip = true
+overflow-checks = false

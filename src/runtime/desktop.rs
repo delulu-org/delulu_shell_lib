@@ -13,13 +13,15 @@ use tokio::io::AsyncBufReadExt;
 use tokio::process::Command;
 use tokio::sync::Mutex;
 
-use super::{CoreSession, DEFAULT_CORE_PORT};
+use super::CoreSession;
 
-#[derive(serde::Deserialize)]
+#[derive(Debug, serde::Deserialize)]
 #[allow(dead_code)]
 struct ReadyHandshake {
     event: String,
     port: u16,
+    #[serde(default)]
+    api_version: Option<String>,
     #[serde(default)]
     mode: Option<String>,
     #[serde(default)]
@@ -112,30 +114,6 @@ impl DesktopProcessSupervisor {
         }
     }
 
-    /// Fast single-instance check on loopback
-    pub async fn probe_existing_instance(&self, port: u16) -> Option<CoreSession> {
-        let client = reqwest::Client::builder()
-            .timeout(std::time::Duration::from_millis(300))
-            .build()
-            .ok()?;
-
-        let url = format!("http://127.0.0.1:{}/api/v1/health", port);
-        let resp = client.get(&url).send().await.ok()?;
-
-        if resp.status().is_success() {
-            return Some(CoreSession {
-                port,
-                token: None,
-                mode: "existing".to_string(),
-                http_url: format!("http://127.0.0.1:{}", port),
-                ws_url: format!("ws://127.0.0.1:{}/api/v1/ws", port),
-                already_running: true,
-            });
-        }
-
-        None
-    }
-
     /// Find `delulu_core_service` binary
     pub fn find_core_binary(&self) -> Result<PathBuf, String> {
         let exe_name = if cfg!(target_os = "windows") {
@@ -156,12 +134,32 @@ impl DesktopProcessSupervisor {
                     return Ok(resource_bin);
                 }
             }
+
+            // Upward ancestor search from current_exe
+            let mut curr = current_exe.parent();
+            while let Some(dir) = curr {
+                let c1 = dir.join("delulu_core").join("target").join("debug").join(exe_name);
+                if c1.is_file() {
+                    return c1.canonicalize().map_err(|e| e.to_string());
+                }
+                let c2 = dir.join("DELULU").join("delulu_core").join("target").join("debug").join(exe_name);
+                if c2.is_file() {
+                    return c2.canonicalize().map_err(|e| e.to_string());
+                }
+                let c3 = dir.join("target").join("debug").join(exe_name);
+                if c3.is_file() {
+                    return c3.canonicalize().map_err(|e| e.to_string());
+                }
+                curr = dir.parent();
+            }
         }
 
-        // 2. Development paths relative to workspace
+        // 2. Development paths relative to current working directory
         let dev_candidates = [
+            PathBuf::from(format!("DELULU/delulu_core/target/debug/{}", exe_name)),
             PathBuf::from(format!("../delulu_core/target/debug/{}", exe_name)),
             PathBuf::from(format!("../../delulu_core/target/debug/{}", exe_name)),
+            PathBuf::from(format!("../../../delulu_core/target/debug/{}", exe_name)),
             PathBuf::from(format!("../target/debug/{}", exe_name)),
             PathBuf::from(format!("target/debug/{}", exe_name)),
         ];
@@ -175,11 +173,24 @@ impl DesktopProcessSupervisor {
         Err(format!("Could not locate {} in bundle or development paths", exe_name))
     }
 
-    /// Spawn the core process, attach JobObject on Windows, and await STDOUT handshake
+    /// Spawn the core process, attach JobObject on Windows, await STDOUT handshake, and verify health
     pub async fn spawn_core(&self, binary_path: &Path) -> Result<CoreSession, String> {
+        eprintln!("[shell:desktop] Spawning delulu_core_service binary: {}", binary_path.display());
+
         let mut cmd = Command::new(binary_path);
         cmd.stdout(Stdio::piped());
         cmd.stderr(Stdio::inherit());
+
+        // Set working directory to delulu_core root if in a target/ build directory
+        if let Some(parent) = binary_path.parent() {
+            if let Some(target) = parent.parent() {
+                if target.file_name().map(|n| n == "target").unwrap_or(false) {
+                    if let Some(core_dir) = target.parent() {
+                        cmd.current_dir(core_dir);
+                    }
+                }
+            }
+        }
 
         #[cfg(target_os = "windows")]
         {
@@ -194,7 +205,7 @@ impl DesktopProcessSupervisor {
             if let Some(ref jg) = self.job_guard {
                 if let Some(raw_handle) = child.raw_handle() {
                     if let Err(e) = jg.assign_process(raw_handle as _) {
-                        eprintln!("[desktop_runtime] Warning: {}", e);
+                        eprintln!("[shell:desktop] Warning: Failed to assign to JobObject: {}", e);
                     }
                 }
             }
@@ -203,13 +214,18 @@ impl DesktopProcessSupervisor {
         let stdout = child.stdout.take().ok_or("Failed to capture child STDOUT")?;
         let mut reader = tokio::io::BufReader::new(stdout).lines();
 
+        eprintln!("[shell:desktop] Awaiting ready handshake on STDOUT...");
+
         // Read STDOUT line-by-line with a 10s startup timeout
         let handshake_future = async {
             while let Ok(Some(line)) = reader.next_line().await {
                 let trimmed = line.trim();
                 if trimmed.starts_with('{') && trimmed.contains("\"event\":\"ready\"") {
+                    eprintln!("[shell:desktop] Handshake received. Parsing JSON payload: {}", trimmed);
                     if let Ok(ready) = serde_json::from_str::<ReadyHandshake>(trimmed) {
                         return Ok(ready);
+                    } else {
+                        eprintln!("[shell:desktop] Failed to deserialize handshake JSON: {}", trimmed);
                     }
                 }
             }
@@ -220,11 +236,74 @@ impl DesktopProcessSupervisor {
             .await
             .map_err(|_| "Timed out waiting for Delulu Core ready handshake".to_string())??;
 
+        // Drain any remaining STDOUT lines in background so the OS pipe never stalls
+        tokio::spawn(async move {
+            while let Ok(Some(line)) = reader.next_line().await {
+                #[cfg(debug_assertions)]
+                eprintln!("[core:stdout] {}", line);
+            }
+        });
+
+        let api_version = ready.api_version.unwrap_or_else(|| "v1".to_string());
+        let mode = ready.mode.unwrap_or_else(|| "local".to_string());
+        let token_preview = ready
+            .token
+            .as_ref()
+            .map(|t| {
+                if t.len() > 8 {
+                    format!("{}...", &t[..8])
+                } else {
+                    t.clone()
+                }
+            })
+            .unwrap_or_else(|| "none".to_string());
+
+        eprintln!(
+            "[shell:desktop] Handshake parsing successful -> port: {}, token: {}, api_version: {}, mode: {}",
+            ready.port, token_preview, api_version, mode
+        );
+
+        // Ping health with the received token to verify core is fully responsive
+        let http_url = format!("http://127.0.0.1:{}", ready.port);
+        let health_url = format!("{}/api/v1/health", http_url);
+        eprintln!("[shell:desktop] Pinging core health at {} with token...", health_url);
+
+        let client = reqwest::Client::builder()
+            .no_proxy()
+            .timeout(std::time::Duration::from_secs(5))
+            .build()
+            .map_err(|e| format!("Failed to create HTTP client for health check: {}", e))?;
+
+        let mut health_req = client.get(&health_url);
+        if let Some(ref token) = ready.token {
+            health_req = health_req.header("Authorization", format!("Bearer {}", token));
+        }
+
+        let start_time = std::time::Instant::now();
+        let health_resp = health_req
+            .send()
+            .await
+            .map_err(|e| format!("Failed to connect to core health endpoint: {}", e))?;
+
+        if !health_resp.status().is_success() {
+            return Err(format!(
+                "Core health ping failed with HTTP status {}",
+                health_resp.status()
+            ));
+        }
+
+        let latency_ms = start_time.elapsed().as_millis();
+        eprintln!(
+            "[shell:desktop] Core health ping successful (latency: {}ms). Core is healthy & ready!",
+            latency_ms
+        );
+
         let session = CoreSession {
             port: ready.port,
             token: ready.token,
-            mode: ready.mode.unwrap_or_else(|| "local".to_string()),
-            http_url: format!("http://127.0.0.1:{}", ready.port),
+            api_version,
+            mode,
+            http_url: http_url.clone(),
             ws_url: format!("ws://127.0.0.1:{}/api/v1/ws", ready.port),
             already_running: false,
         };
@@ -236,13 +315,18 @@ impl DesktopProcessSupervisor {
         Ok(session)
     }
 
-    /// Complete desktop startup flow: Probe -> Spawn if needed
+    /// Complete desktop startup flow: Deterministic Spawn & Handshake
     pub async fn start(&self) -> Result<CoreSession, String> {
-        if let Some(existing) = self.probe_existing_instance(DEFAULT_CORE_PORT).await {
-            return Ok(existing);
-        }
-
+        eprintln!("[shell:desktop] Environment: desktop");
         let binary_path = self.find_core_binary()?;
         self.spawn_core(&binary_path).await
+    }
+
+    /// Explicitly terminate the supervised core process
+    pub async fn stop(&self) {
+        let mut lock = self.child.lock().await;
+        if let Some(mut child) = lock.take() {
+            let _ = child.kill().await;
+        }
     }
 }

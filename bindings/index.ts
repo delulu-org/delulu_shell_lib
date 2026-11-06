@@ -4,6 +4,7 @@
 // ============================================================================
 
 export * from './types';
+export * from './ipc';
 export * from './core';
 export * from './engine';
 export * from './deeplink';

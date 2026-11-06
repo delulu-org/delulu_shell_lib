@@ -16,6 +16,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashMap;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{LazyLock, RwLock};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
@@ -49,6 +50,11 @@ struct L1Entry {
     feed_date: Option<String>,
     body: String,
 }
+
+/// Monotonic sequence making every atomic-write temp filename unique, even for
+/// concurrent writes of the same key within the same clock tick (the collision
+/// that used to surface as "Failed to commit atomic ... file: os error 2").
+static TMP_WRITE_SEQ: AtomicU64 = AtomicU64::new(0);
 
 static L1_CACHE: LazyLock<RwLock<HashMap<String, L1Entry>>> =
     LazyLock::new(|| RwLock::new(HashMap::new()));
@@ -266,12 +272,22 @@ pub async fn write_cache_disk(category: &str, key: &str, feed_date: Option<&str>
         }
     };
 
-    // Atomic write pattern: write to .tmp.<pid>.<time> then rename
+    // Atomic write pattern: write to a uniquely-named .tmp file, then rename.
+    // The name MUST be unique per call: two tasks committing the same key in
+    // the same second would otherwise compute the identical temp path, and the
+    // first rename consumes it, making the second fail with os error 2
+    // ("cannot find the file specified") — which dropped a cache write.
+    let seq = TMP_WRITE_SEQ.fetch_add(1, Ordering::Relaxed);
+    let now_nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_nanos() as u64)
+        .unwrap_or(0);
     let tmp_filename = format!(
-        "{}.tmp.{}.{}",
+        "{}.tmp.{}.{}.{}",
         path_to_filename(key),
         std::process::id(),
-        now_secs
+        now_nanos,
+        seq
     );
     let tmp_path = dir.join(tmp_filename);
 
@@ -280,7 +296,7 @@ pub async fn write_cache_disk(category: &str, key: &str, feed_date: Option<&str>
         return;
     }
 
-    // Atomic rename (with fallback replace for Windows filesystem locks)
+// Atomic rename (with fallback replace for Windows filesystem locks)
     if let Err(_) = tokio::fs::rename(&tmp_path, &final_path).await {
         let _ = tokio::fs::remove_file(&final_path).await;
         if let Err(e) = tokio::fs::rename(&tmp_path, &final_path).await {
@@ -359,9 +375,13 @@ pub async fn clear_all_cache() -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::Mutex;
+
+    static TEST_MUTEX: LazyLock<Mutex<()>> = LazyLock::new(|| Mutex::new(()));
 
     #[test]
     fn test_cache_root_resolution() {
+        let _guard = TEST_MUTEX.lock().unwrap();
         let root = get_cache_root();
         assert!(!root.as_os_str().is_empty());
         let feeds = get_feeds_cache_dir();
@@ -370,6 +390,7 @@ mod tests {
 
     #[test]
     fn test_custom_platform_cache_root() {
+        let _guard = TEST_MUTEX.lock().unwrap();
         let mobile_mock = PathBuf::from("/data/user/0/com.delulu.app/cache/custom");
         init_cache_root(mobile_mock.clone());
         assert_eq!(get_cache_root(), mobile_mock);
@@ -399,6 +420,10 @@ mod tests {
 
     #[tokio::test]
     async fn test_write_and_read_disk_roundtrip() {
+        let _guard = TEST_MUTEX.lock().unwrap();
+        let temp_dir = std::env::temp_dir().join(format!("delulu_test_{}", std::process::id()));
+        init_cache_root(temp_dir.clone());
+
         let test_path = "/feed/unit_test_feed";
         let test_body = r#"{"test":true,"msg":"hello delulu"}"#;
         let test_date = "2026-10-02";
@@ -416,8 +441,10 @@ mod tests {
         let mem = get_memory(test_path);
         assert_eq!(mem.as_deref(), Some(test_body));
 
-        // Cleanup test file
-        let file_path = get_feeds_cache_dir().join(path_to_filename(test_path));
-        let _ = tokio::fs::remove_file(&file_path).await;
+        // Cleanup
+        if let Ok(mut lock) = CONFIGURED_CACHE_ROOT.write() {
+            *lock = None;
+        }
+        let _ = tokio::fs::remove_dir_all(&temp_dir).await;
     }
 }

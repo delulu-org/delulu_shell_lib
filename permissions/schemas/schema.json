@@ -1,0 +1,966 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "PermissionFile",
+  "description": "Permission file that can define a default permission, a set of permissions or a list of inlined permissions.",
+  "type": "object",
+  "properties": {
+    "default": {
+      "description": "The default permission set for the plugin",
+      "anyOf": [
+        {
+          "$ref": "#/definitions/DefaultPermission"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "set": {
+      "description": "A list of permissions sets defined",
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/PermissionSet"
+      }
+    },
+    "permission": {
+      "description": "A list of inlined permissions",
+      "default": [],
+      "type": "array",
+      "items": {
+        "$ref": "#/definitions/Permission"
+      }
+    }
+  },
+  "definitions": {
+    "DefaultPermission": {
+      "description": "The default permission set of the plugin.\n\nWorks similarly to a permission with the \"default\" identifier.",
+      "type": "object",
+      "required": [
+        "permissions"
+      ],
+      "properties": {
+        "version": {
+          "description": "The version of the permission.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 1.0
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does. Tauri convention is to use `<h4>` headings in markdown content for Tauri documentation generation purposes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "permissions": {
+          "description": "All permissions this set contains.",
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "PermissionSet": {
+      "description": "A set of direct permissions grouped together under a new name.",
+      "type": "object",
+      "required": [
+        "description",
+        "identifier",
+        "permissions"
+      ],
+      "properties": {
+        "identifier": {
+          "description": "A unique identifier for the permission.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does.",
+          "type": "string"
+        },
+        "permissions": {
+          "description": "All permissions this set contains.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/PermissionKind"
+          }
+        }
+      }
+    },
+    "Permission": {
+      "description": "Descriptions of explicit privileges of commands.\n\nIt can enable commands to be accessible in the frontend of the application.\n\nIf the scope is defined it can be used to fine grain control the access of individual or multiple commands.",
+      "type": "object",
+      "required": [
+        "identifier"
+      ],
+      "properties": {
+        "version": {
+          "description": "The version of the permission.",
+          "type": [
+            "integer",
+            "null"
+          ],
+          "format": "uint64",
+          "minimum": 1.0
+        },
+        "identifier": {
+          "description": "A unique identifier for the permission.",
+          "type": "string"
+        },
+        "description": {
+          "description": "Human-readable description of what the permission does. Tauri internal convention is to use `<h4>` headings in markdown content for Tauri documentation generation purposes.",
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "commands": {
+          "description": "Allowed or denied commands when using this permission.",
+          "default": {
+            "allow": [],
+            "deny": []
+          },
+          "allOf": [
+            {
+              "$ref": "#/definitions/Commands"
+            }
+          ]
+        },
+        "scope": {
+          "description": "Allowed or denied scoped when using this permission.",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Scopes"
+            }
+          ]
+        },
+        "platforms": {
+          "description": "Target platforms this permission applies. By default all platforms are affected by this permission.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Target"
+          }
+        }
+      }
+    },
+    "Commands": {
+      "description": "Allowed and denied commands inside a permission.\n\nIf two commands clash inside of `allow` and `deny`, it should be denied by default.",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Allowed command.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "deny": {
+          "description": "Denied command, which takes priority.",
+          "default": [],
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      }
+    },
+    "Scopes": {
+      "description": "An argument for fine grained behavior control of Tauri commands.\n\nIt can be of any serde serializable type and is used to allow or prevent certain actions inside a Tauri command. The configured scope is passed to the command and will be enforced by the command implementation.\n\n## Example\n\n```json { \"allow\": [{ \"path\": \"$HOME/**\" }], \"deny\": [{ \"path\": \"$HOME/secret.txt\" }] } ```",
+      "type": "object",
+      "properties": {
+        "allow": {
+          "description": "Data that defines what is allowed by the scope.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        "deny": {
+          "description": "Data that defines what is denied by the scope. This should be prioritized by validation logic.",
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        }
+      }
+    },
+    "Value": {
+      "description": "All supported ACL values.",
+      "anyOf": [
+        {
+          "description": "Represents a null JSON value.",
+          "type": "null"
+        },
+        {
+          "description": "Represents a [`bool`].",
+          "type": "boolean"
+        },
+        {
+          "description": "Represents a valid ACL [`Number`].",
+          "allOf": [
+            {
+              "$ref": "#/definitions/Number"
+            }
+          ]
+        },
+        {
+          "description": "Represents a [`String`].",
+          "type": "string"
+        },
+        {
+          "description": "Represents a list of other [`Value`]s.",
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Value"
+          }
+        },
+        {
+          "description": "Represents a map of [`String`] keys to [`Value`]s.",
+          "type": "object",
+          "additionalProperties": {
+            "$ref": "#/definitions/Value"
+          }
+        }
+      ]
+    },
+    "Number": {
+      "description": "A valid ACL number.",
+      "anyOf": [
+        {
+          "description": "Represents an [`i64`].",
+          "type": "integer",
+          "format": "int64"
+        },
+        {
+          "description": "Represents a [`f64`].",
+          "type": "number",
+          "format": "double"
+        }
+      ]
+    },
+    "Target": {
+      "description": "Platform target.",
+      "oneOf": [
+        {
+          "description": "MacOS.",
+          "type": "string",
+          "enum": [
+            "macOS"
+          ]
+        },
+        {
+          "description": "Windows.",
+          "type": "string",
+          "enum": [
+            "windows"
+          ]
+        },
+        {
+          "description": "Linux.",
+          "type": "string",
+          "enum": [
+            "linux"
+          ]
+        },
+        {
+          "description": "Android.",
+          "type": "string",
+          "enum": [
+            "android"
+          ]
+        },
+        {
+          "description": "iOS.",
+          "type": "string",
+          "enum": [
+            "iOS"
+          ]
+        }
+      ]
+    },
+    "PermissionKind": {
+      "type": "string",
+      "oneOf": [
+        {
+          "description": "Enables the clear_disk_cache command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-clear-disk-cache",
+          "markdownDescription": "Enables the clear_disk_cache command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the clear_disk_cache command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-clear-disk-cache",
+          "markdownDescription": "Denies the clear_disk_cache command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_add_to_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-add-to-favorites",
+          "markdownDescription": "Enables the core_add_to_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_add_to_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-add-to-favorites",
+          "markdownDescription": "Denies the core_add_to_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_add_to_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-add-to-watchlist",
+          "markdownDescription": "Enables the core_add_to_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_add_to_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-add-to-watchlist",
+          "markdownDescription": "Denies the core_add_to_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_check_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-check-favorites",
+          "markdownDescription": "Enables the core_check_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_check_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-check-favorites",
+          "markdownDescription": "Denies the core_check_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_check_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-check-watchlist",
+          "markdownDescription": "Enables the core_check_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_check_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-check-watchlist",
+          "markdownDescription": "Denies the core_check_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_cloud_callback command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-cloud-callback",
+          "markdownDescription": "Enables the core_cloud_callback command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_cloud_callback command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-cloud-callback",
+          "markdownDescription": "Denies the core_cloud_callback command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_cloud_login command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-cloud-login",
+          "markdownDescription": "Enables the core_cloud_login command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_cloud_login command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-cloud-login",
+          "markdownDescription": "Denies the core_cloud_login command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_cloud_oauth_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-cloud-oauth-url",
+          "markdownDescription": "Enables the core_cloud_oauth_url command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_cloud_oauth_url command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-cloud-oauth-url",
+          "markdownDescription": "Denies the core_cloud_oauth_url command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_cloud_signup command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-cloud-signup",
+          "markdownDescription": "Enables the core_cloud_signup command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_cloud_signup command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-cloud-signup",
+          "markdownDescription": "Denies the core_cloud_signup command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_create_local_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-create-local-account",
+          "markdownDescription": "Enables the core_create_local_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_create_local_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-create-local-account",
+          "markdownDescription": "Denies the core_create_local_account command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_create_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-create-profile",
+          "markdownDescription": "Enables the core_create_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_create_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-create-profile",
+          "markdownDescription": "Denies the core_create_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_custom_install_addon command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-custom-install-addon",
+          "markdownDescription": "Enables the core_custom_install_addon command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_custom_install_addon command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-custom-install-addon",
+          "markdownDescription": "Denies the core_custom_install_addon command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_delete_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-delete-account",
+          "markdownDescription": "Enables the core_delete_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_delete_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-delete-account",
+          "markdownDescription": "Denies the core_delete_account command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_delete_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-delete-continue-watching",
+          "markdownDescription": "Enables the core_delete_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_delete_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-delete-continue-watching",
+          "markdownDescription": "Denies the core_delete_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_delete_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-delete-profile",
+          "markdownDescription": "Enables the core_delete_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_delete_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-delete-profile",
+          "markdownDescription": "Denies the core_delete_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-account",
+          "markdownDescription": "Enables the core_get_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-account",
+          "markdownDescription": "Denies the core_get_account command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-continue-watching",
+          "markdownDescription": "Enables the core_get_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-continue-watching",
+          "markdownDescription": "Denies the core_get_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_device_identity command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-device-identity",
+          "markdownDescription": "Enables the core_get_device_identity command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_device_identity command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-device-identity",
+          "markdownDescription": "Denies the core_get_device_identity command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-favorites",
+          "markdownDescription": "Enables the core_get_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-favorites",
+          "markdownDescription": "Denies the core_get_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_library_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-library-status",
+          "markdownDescription": "Enables the core_get_library_status command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_library_status command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-library-status",
+          "markdownDescription": "Denies the core_get_library_status command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_preferences command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-preferences",
+          "markdownDescription": "Enables the core_get_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_preferences command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-preferences",
+          "markdownDescription": "Denies the core_get_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_watched_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-watched-history",
+          "markdownDescription": "Enables the core_get_watched_history command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_watched_history command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-watched-history",
+          "markdownDescription": "Denies the core_get_watched_history command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_get_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-get-watchlist",
+          "markdownDescription": "Enables the core_get_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_get_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-get-watchlist",
+          "markdownDescription": "Denies the core_get_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_heartbeat_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-heartbeat-profile",
+          "markdownDescription": "Enables the core_heartbeat_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_heartbeat_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-heartbeat-profile",
+          "markdownDescription": "Denies the core_heartbeat_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_install_addon command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-install-addon",
+          "markdownDescription": "Enables the core_install_addon command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_install_addon command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-install-addon",
+          "markdownDescription": "Denies the core_install_addon command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_list_accounts command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-list-accounts",
+          "markdownDescription": "Enables the core_list_accounts command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_list_accounts command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-list-accounts",
+          "markdownDescription": "Denies the core_list_accounts command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_list_installed_addons command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-list-installed-addons",
+          "markdownDescription": "Enables the core_list_installed_addons command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_list_installed_addons command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-list-installed-addons",
+          "markdownDescription": "Denies the core_list_installed_addons command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_list_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-list-profiles",
+          "markdownDescription": "Enables the core_list_profiles command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_list_profiles command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-list-profiles",
+          "markdownDescription": "Denies the core_list_profiles command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_logout_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-logout-account",
+          "markdownDescription": "Enables the core_logout_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_logout_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-logout-account",
+          "markdownDescription": "Denies the core_logout_account command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_mark_watched command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-mark-watched",
+          "markdownDescription": "Enables the core_mark_watched command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_mark_watched command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-mark-watched",
+          "markdownDescription": "Denies the core_mark_watched command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_release_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-release-profile",
+          "markdownDescription": "Enables the core_release_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_release_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-release-profile",
+          "markdownDescription": "Denies the core_release_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_remove_from_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-remove-from-favorites",
+          "markdownDescription": "Enables the core_remove_from_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_remove_from_favorites command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-remove-from-favorites",
+          "markdownDescription": "Denies the core_remove_from_favorites command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_remove_from_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-remove-from-watchlist",
+          "markdownDescription": "Enables the core_remove_from_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_remove_from_watchlist command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-remove-from-watchlist",
+          "markdownDescription": "Denies the core_remove_from_watchlist command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_remove_watched command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-remove-watched",
+          "markdownDescription": "Enables the core_remove_watched command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_remove_watched command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-remove-watched",
+          "markdownDescription": "Denies the core_remove_watched command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_resolve_streams command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-resolve-streams",
+          "markdownDescription": "Enables the core_resolve_streams command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_resolve_streams command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-resolve-streams",
+          "markdownDescription": "Denies the core_resolve_streams command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_save_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-save-continue-watching",
+          "markdownDescription": "Enables the core_save_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_save_continue_watching command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-save-continue-watching",
+          "markdownDescription": "Denies the core_save_continue_watching command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_select_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-select-profile",
+          "markdownDescription": "Enables the core_select_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_select_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-select-profile",
+          "markdownDescription": "Denies the core_select_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_set_pin command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-set-pin",
+          "markdownDescription": "Enables the core_set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_set_pin command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-set-pin",
+          "markdownDescription": "Denies the core_set_pin command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_setup_local_onboarding command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-setup-local-onboarding",
+          "markdownDescription": "Enables the core_setup_local_onboarding command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_setup_local_onboarding command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-setup-local-onboarding",
+          "markdownDescription": "Denies the core_setup_local_onboarding command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_switch_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-switch-account",
+          "markdownDescription": "Enables the core_switch_account command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_switch_account command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-switch-account",
+          "markdownDescription": "Denies the core_switch_account command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_update_device_label command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-update-device-label",
+          "markdownDescription": "Enables the core_update_device_label command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_update_device_label command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-update-device-label",
+          "markdownDescription": "Denies the core_update_device_label command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_update_preferences command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-update-preferences",
+          "markdownDescription": "Enables the core_update_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_update_preferences command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-update-preferences",
+          "markdownDescription": "Denies the core_update_preferences command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the core_update_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-core-update-profile",
+          "markdownDescription": "Enables the core_update_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the core_update_profile command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-core-update-profile",
+          "markdownDescription": "Denies the core_update_profile command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_core_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-core-session",
+          "markdownDescription": "Enables the get_core_session command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_core_session command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-core-session",
+          "markdownDescription": "Denies the get_core_session command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_details_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-details-feed",
+          "markdownDescription": "Enables the get_details_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_details_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-details-feed",
+          "markdownDescription": "Denies the get_details_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_hero_meta command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-hero-meta",
+          "markdownDescription": "Enables the get_hero_meta command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_hero_meta command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-hero-meta",
+          "markdownDescription": "Denies the get_hero_meta command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_home_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-home-feed",
+          "markdownDescription": "Enables the get_home_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_home_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-home-feed",
+          "markdownDescription": "Denies the get_home_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_movies_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-movies-feed",
+          "markdownDescription": "Enables the get_movies_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_movies_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-movies-feed",
+          "markdownDescription": "Denies the get_movies_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_random_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-random-feed",
+          "markdownDescription": "Enables the get_random_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_random_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-random-feed",
+          "markdownDescription": "Denies the get_random_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_trailer_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-trailer-video",
+          "markdownDescription": "Enables the get_trailer_video command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_trailer_video command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-trailer-video",
+          "markdownDescription": "Denies the get_trailer_video command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_tv_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-tv-feed",
+          "markdownDescription": "Enables the get_tv_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_tv_feed command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-tv-feed",
+          "markdownDescription": "Denies the get_tv_feed command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the get_tv_season_episodes command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-get-tv-season-episodes",
+          "markdownDescription": "Enables the get_tv_season_episodes command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the get_tv_season_episodes command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-get-tv-season-episodes",
+          "markdownDescription": "Denies the get_tv_season_episodes command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the parse_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-parse-deep-link",
+          "markdownDescription": "Enables the parse_deep_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the parse_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-parse-deep-link",
+          "markdownDescription": "Denies the parse_deep_link command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the search_catalog command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-search-catalog",
+          "markdownDescription": "Enables the search_catalog command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the search_catalog command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-search-catalog",
+          "markdownDescription": "Denies the search_catalog command without any pre-configured scope."
+        },
+        {
+          "description": "Enables the trigger_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "allow-trigger-deep-link",
+          "markdownDescription": "Enables the trigger_deep_link command without any pre-configured scope."
+        },
+        {
+          "description": "Denies the trigger_deep_link command without any pre-configured scope.",
+          "type": "string",
+          "const": "deny-trigger-deep-link",
+          "markdownDescription": "Denies the trigger_deep_link command without any pre-configured scope."
+        },
+        {
+          "description": "Default permissions for delulu_shell\n#### This default permission set includes:\n\n- `allow-parse-deep-link`\n- `allow-trigger-deep-link`\n- `allow-get-core-session`\n- `allow-core-get-device-identity`\n- `allow-core-update-device-label`\n- `allow-core-get-account`\n- `allow-core-create-local-account`\n- `allow-core-cloud-signup`\n- `allow-core-cloud-login`\n- `allow-core-cloud-oauth-url`\n- `allow-core-cloud-callback`\n- `allow-core-switch-account`\n- `allow-core-list-accounts`\n- `allow-core-delete-account`\n- `allow-core-logout-account`\n- `allow-core-list-profiles`\n- `allow-core-create-profile`\n- `allow-core-setup-local-onboarding`\n- `allow-core-select-profile`\n- `allow-core-update-profile`\n- `allow-core-delete-profile`\n- `allow-core-set-pin`\n- `allow-core-heartbeat-profile`\n- `allow-core-release-profile`\n- `allow-core-resolve-streams`\n- `allow-core-get-continue-watching`\n- `allow-core-save-continue-watching`\n- `allow-core-delete-continue-watching`\n- `allow-core-list-installed-addons`\n- `allow-core-install-addon`\n- `allow-core-custom-install-addon`\n- `allow-core-get-preferences`\n- `allow-core-update-preferences`\n- `allow-core-get-watchlist`\n- `allow-core-add-to-watchlist`\n- `allow-core-remove-from-watchlist`\n- `allow-core-check-watchlist`\n- `allow-core-get-favorites`\n- `allow-core-add-to-favorites`\n- `allow-core-remove-from-favorites`\n- `allow-core-check-favorites`\n- `allow-core-get-watched-history`\n- `allow-core-mark-watched`\n- `allow-core-remove-watched`\n- `allow-core-get-library-status`\n- `allow-get-home-feed`\n- `allow-get-movies-feed`\n- `allow-get-tv-feed`\n- `allow-get-details-feed`\n- `allow-get-tv-season-episodes`\n- `allow-get-random-feed`\n- `allow-get-hero-meta`\n- `allow-get-trailer-video`\n- `allow-search-catalog`\n- `allow-clear-disk-cache`",
+          "type": "string",
+          "const": "default",
+          "markdownDescription": "Default permissions for delulu_shell\n#### This default permission set includes:\n\n- `allow-parse-deep-link`\n- `allow-trigger-deep-link`\n- `allow-get-core-session`\n- `allow-core-get-device-identity`\n- `allow-core-update-device-label`\n- `allow-core-get-account`\n- `allow-core-create-local-account`\n- `allow-core-cloud-signup`\n- `allow-core-cloud-login`\n- `allow-core-cloud-oauth-url`\n- `allow-core-cloud-callback`\n- `allow-core-switch-account`\n- `allow-core-list-accounts`\n- `allow-core-delete-account`\n- `allow-core-logout-account`\n- `allow-core-list-profiles`\n- `allow-core-create-profile`\n- `allow-core-setup-local-onboarding`\n- `allow-core-select-profile`\n- `allow-core-update-profile`\n- `allow-core-delete-profile`\n- `allow-core-set-pin`\n- `allow-core-heartbeat-profile`\n- `allow-core-release-profile`\n- `allow-core-resolve-streams`\n- `allow-core-get-continue-watching`\n- `allow-core-save-continue-watching`\n- `allow-core-delete-continue-watching`\n- `allow-core-list-installed-addons`\n- `allow-core-install-addon`\n- `allow-core-custom-install-addon`\n- `allow-core-get-preferences`\n- `allow-core-update-preferences`\n- `allow-core-get-watchlist`\n- `allow-core-add-to-watchlist`\n- `allow-core-remove-from-watchlist`\n- `allow-core-check-watchlist`\n- `allow-core-get-favorites`\n- `allow-core-add-to-favorites`\n- `allow-core-remove-from-favorites`\n- `allow-core-check-favorites`\n- `allow-core-get-watched-history`\n- `allow-core-mark-watched`\n- `allow-core-remove-watched`\n- `allow-core-get-library-status`\n- `allow-get-home-feed`\n- `allow-get-movies-feed`\n- `allow-get-tv-feed`\n- `allow-get-details-feed`\n- `allow-get-tv-season-episodes`\n- `allow-get-random-feed`\n- `allow-get-hero-meta`\n- `allow-get-trailer-video`\n- `allow-search-catalog`\n- `allow-clear-disk-cache`"
+        }
+      ]
+    }
+  }
+}

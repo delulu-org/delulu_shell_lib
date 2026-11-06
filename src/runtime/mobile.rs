@@ -62,6 +62,7 @@ impl MobileInProcessRunner {
         Ok(CoreSession {
             port,
             token,
+            api_version: "v1".to_string(),
             mode: "mobile_in_process".to_string(),
             http_url: format!("http://127.0.0.1:{}", port),
             ws_url: format!("ws://127.0.0.1:{}/api/v1/ws", port),

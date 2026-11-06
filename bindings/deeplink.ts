@@ -1,28 +1,43 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen, type UnlistenFn } from '@tauri-apps/api/event';
-import type { DeepLinkPayload } from './types';
+// ============================================================================
+// Delulu Shell Lib - Deep Link API Client
+// Protocol scheme registration, URI parsing, and OS callback dispatching
+// ============================================================================
 
-async function callPlugin<T>(cmd: string, args: Record<string, unknown> = {}): Promise<T> {
-    try {
-        return await invoke<T>(`plugin:delulu_shell|${cmd}`, args);
-    } catch (err) {
-        if (typeof err === 'string' && (err.includes('not found') || err.includes('plugin:delulu_shell'))) {
-            return await invoke<T>(cmd, args);
-        }
-        throw err;
-    }
-}
+import { callPlugin, listenEvent, type UnlistenFn } from './ipc';
+import type { DeepLinkAuthEventPayload, DeepLinkPayload } from './types';
+
+export const DEEP_LINK_AUTH_EVENT = 'delulu://auth/callback';
 
 export const deeplinkApi = {
+    /**
+     * Parse any delulu:// URL into a typed tagged structure.
+     */
     parse: (url: string): Promise<DeepLinkPayload> =>
         callPlugin<DeepLinkPayload>('parse_deep_link', { url }),
 
+    /**
+     * Programmatically trigger handling of an incoming deep link URL.
+     */
     trigger: (url: string): Promise<void> =>
         callPlugin<void>('trigger_deep_link', { url }),
 
-    onAuthCallback: (handler: (payload: DeepLinkPayload) => void): Promise<UnlistenFn> => {
-        return listen<DeepLinkPayload>('delulu://auth/callback', (event) => {
-            handler(event.payload);
+    /**
+     * Subscribe to incoming authentication callback events from OAuth or external redirects.
+     */
+    onAuthCallback: (handler: (payload: DeepLinkAuthEventPayload) => void): Promise<UnlistenFn> => {
+        return listenEvent<DeepLinkAuthEventPayload>(DEEP_LINK_AUTH_EVENT, (payload) => {
+            handler(payload);
         });
     },
+
+    /**
+     * Drain the oldest buffered authentication callback, if any.
+     *
+     * Auth callbacks arriving while no page is listening (cold start, app
+     * reload) are buffered in Rust and must be consumed here or they expire
+     * after 10 minutes. Call this once on app boot, before/alongside the
+     * `onAuthCallback` listener registration.
+     */
+    takePendingAuthCallback: (): Promise<DeepLinkAuthEventPayload | null> =>
+        callPlugin<DeepLinkAuthEventPayload | null>('take_pending_auth_callback'),
 };

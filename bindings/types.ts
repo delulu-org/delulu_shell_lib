@@ -7,9 +7,12 @@
 
 export interface CoreSession {
     port: number;
-    http_url: string;
     token: string | null;
-    pid: number | null;
+    api_version: string;
+    mode: string;
+    http_url: string;
+    ws_url: string;
+    already_running: boolean;
 }
 
 // ── Auth & Account ──────────────────────────────────────────────────────────
@@ -22,6 +25,7 @@ export interface Account {
     email: string | null;
     display_name: string | null;
     profile_count?: number;
+    is_active?: boolean;
     created_at?: string | number;
     updated_at?: string | number;
 }
@@ -32,15 +36,13 @@ export interface AccountResponse {
     ok: boolean;
     has_account?: boolean;
     profile_count?: number;
+    max_profiles?: number;
+    setup_complete?: boolean;
     account: Account | null;
     [key: string]: unknown;
 }
 
-export interface DeviceIdentity {
-    device_id: string;
-    device_label: string;
-    platform: string;
-}
+export type AccountStatusResponse = AccountResponse;
 
 export interface OAuthUrlResponse {
     provider: string;
@@ -77,10 +79,41 @@ export interface ProfileSingleResponse {
     ok: boolean;
     profile: Profile;
     profile_token?: string;
+    session_lifetime?: string;
+    lease?: unknown;
     [key: string]: unknown;
 }
 
 export type ProfileSelectResponse = ProfileSingleResponse;
+
+// ── Profile Preferences ─────────────────────────────────────────────────────
+
+export type PreferredResolution = '4k' | '1440p' | '1080p' | '720p' | '480p' | '360p';
+export type PreferredStreamType = 'auto' | 'http' | 'torrent';
+export type ResolutionFallbackMode = 'lower' | 'higher';
+
+export interface ProfilePreferences {
+    preferred_audio_lang: string;
+    preferred_sub_lang: string;
+    auto_load_subtitles: boolean;
+    sub_size: string;
+    sub_color: string;
+    sub_bg_color: string;
+    sub_outline_color: string;
+    show_discord_activity: boolean;
+    preferred_resolution: PreferredResolution;
+    preferred_stream_type: PreferredStreamType;
+    auto_play_source: boolean;
+    resolution_fallback_mode: ResolutionFallbackMode;
+    dead_torrent_guard: boolean;
+    torrent_min_seeders: number;
+    autoplay_next_episode: boolean;
+    next_episode_trigger_seconds: number;
+    prefetch_next_episode: boolean;
+    next_episode_toast: boolean;
+}
+
+export type UpdatePreferencesPayload = Partial<ProfilePreferences>;
 
 // ── Playback & Streaming ────────────────────────────────────────────────────
 
@@ -113,29 +146,85 @@ export interface ContinueWatchingPayload {
     updated_at?: string;
 }
 
+// ── Library & Watch History ─────────────────────────────────────────────────
+
+export interface LibraryItem {
+    id: string;
+    profile_id: string;
+    media_type: 'movie' | 'tv' | string;
+    tmdb_id: string;
+    created_at: number;
+}
+
+export interface WatchedHistoryItem {
+    id: string;
+    profile_id: string;
+    media_type: 'movie' | 'tv' | string;
+    tmdb_id: string;
+    season_number?: number | null;
+    episode_number?: number | null;
+    watched_at: number;
+}
+
+export interface MarkWatchedPayload {
+    media_type: 'movie' | 'tv' | string;
+    tmdb_id: string;
+    season_number?: number | null;
+    episode_number?: number | null;
+}
+
+export interface LibraryStatusResponse {
+    ok?: boolean;
+    in_watchlist: boolean;
+    is_favorite: boolean;
+    is_watched: boolean;
+}
+
 // ── Addons ──────────────────────────────────────────────────────────────────
+
+export interface AddonManifest {
+    id: string;
+    name: string;
+    version: string;
+    description?: string;
+    types?: string[];
+    catalogs?: unknown[];
+    resources?: unknown[];
+}
 
 export interface InstalledAddon {
     transport_url: string;
-    manifest: {
-        id: string;
-        name: string;
-        version: string;
-        description?: string;
-        types?: string[];
-        catalogs?: unknown[];
-        resources?: unknown[];
-    };
+    manifest: AddonManifest;
 }
 
 // ── Deep-Linking ────────────────────────────────────────────────────────────
 
-export interface DeepLinkPayload {
+export type DeepLinkPayload =
+    | {
+          kind: 'AuthCallback';
+          payload: {
+              raw_url: string;
+              code?: string | null;
+              state?: string | null;
+              token_hash?: string | null;
+              /** Verification branch for token-hash confirmation links (signup / email / ...). */
+              auth_type?: string | null;
+          };
+      }
+    | {
+          kind: 'Unknown';
+          payload: {
+              raw_url: string;
+          };
+      };
+
+export interface DeepLinkAuthEventPayload {
     raw_url: string;
-    route: string;
     code?: string | null;
     state?: string | null;
-    params: Record<string, string>;
+    token_hash?: string | null;
+    /** Serialized key is `type` (matches the Rust-side serde rename). */
+    type?: string | null;
 }
 
 // ── TMDB & Layout Engine Models ─────────────────────────────────────────────

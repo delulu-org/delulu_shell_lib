@@ -2,216 +2,234 @@ use tauri::State;
 use serde_json::Value;
 use super::client::CoreBridge;
 
-#[tauri::command]
-pub async fn core_get_device_identity(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
-    bridge.get_device_identity().await
-}
+// ── Account (/api/v1/account, /api/v1/account/local, /api/v1/account/logout) ─
 
 #[tauri::command]
-pub async fn core_update_device_label(
-    bridge: State<'_, CoreBridge>,
-    label: String,
-) -> Result<Value, String> {
-    bridge.update_device_label(&label).await
-}
-
-#[tauri::command]
-pub async fn core_get_account(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
+pub async fn account_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.get_account().await
 }
 
 #[tauri::command]
-pub async fn core_create_local_account(
-    bridge: State<'_, CoreBridge>,
-    display_name: Option<String>,
-) -> Result<Value, String> {
+pub async fn account_create_local(bridge: State<'_, CoreBridge>, display_name: Option<String>) -> Result<Value, String> {
     bridge.create_local_account(display_name).await
 }
 
 #[tauri::command]
-pub async fn core_cloud_signup(
-    bridge: State<'_, CoreBridge>,
-    email: String,
-    password: String,
-) -> Result<Value, String> {
-    bridge.cloud_signup(&email, &password).await
-}
-
-#[tauri::command]
-pub async fn core_cloud_login(
-    bridge: State<'_, CoreBridge>,
-    email: String,
-    password: String,
-) -> Result<Value, String> {
-    bridge.cloud_login(&email, &password).await
-}
-
-#[tauri::command]
-pub async fn core_cloud_oauth_url(
-    bridge: State<'_, CoreBridge>,
-    provider: String,
-) -> Result<Value, String> {
-    bridge.cloud_oauth_url(&provider).await
-}
-
-#[tauri::command]
-pub async fn core_cloud_callback(
-    bridge: State<'_, CoreBridge>,
-    url: Option<String>,
-    code: Option<String>,
-    state: Option<String>,
-) -> Result<Value, String> {
-    bridge.cloud_callback(url, code, state).await
-}
-
-#[tauri::command]
-pub async fn core_switch_account(
-    bridge: State<'_, CoreBridge>,
-    account_id: String,
-) -> Result<Value, String> {
-    bridge.switch_account(&account_id).await
-}
-
-#[tauri::command]
-pub async fn core_list_accounts(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
-    bridge.list_accounts().await
-}
-
-#[tauri::command]
-pub async fn core_delete_account(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
+pub async fn account_delete(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.delete_account().await
 }
 
 #[tauri::command]
-pub async fn core_logout_account(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
+pub async fn auth_logout(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.logout_account().await
 }
 
+
+
+// ── Cloud Authentication (/api/v1/auth/cloud/...) ────────────────────────────
+
 #[tauri::command]
-pub async fn core_list_profiles(
+pub async fn auth_cloud_signup(bridge: State<'_, CoreBridge>, email: String, password: String) -> Result<Value, String> {
+    bridge.cloud_signup(&email, &password).await
+}
+
+#[tauri::command]
+pub async fn auth_cloud_login(bridge: State<'_, CoreBridge>, email: String, password: String) -> Result<Value, String> {
+    bridge.cloud_login(&email, &password).await
+}
+
+#[tauri::command]
+pub async fn auth_cloud_oauth_url(bridge: State<'_, CoreBridge>, provider: String) -> Result<Value, String> {
+    bridge.cloud_oauth_url(&provider).await
+}
+
+#[tauri::command]
+pub async fn auth_cloud_callback(
     bridge: State<'_, CoreBridge>,
+    url: Option<String>,
+    code: Option<String>,
+    state: Option<String>,
+    token_hash: Option<String>,
+    auth_type: Option<String>,
 ) -> Result<Value, String> {
+    bridge.cloud_callback(url, code, state, token_hash, auth_type).await
+}
+
+// ── Profiles (/api/v1/profiles, /api/v1/profiles/setup, /api/v1/profiles/{id})
+
+#[tauri::command]
+pub async fn profiles_list(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.list_profiles().await
 }
 
 #[tauri::command]
-pub async fn core_create_profile(
-    bridge: State<'_, CoreBridge>,
-    name: String,
-    avatar_seed: Option<String>,
-    pin: Option<String>,
-) -> Result<Value, String> {
+pub async fn profiles_create(bridge: State<'_, CoreBridge>, name: String, avatar_seed: Option<String>, pin: Option<String>) -> Result<Value, String> {
     bridge.create_profile(&name, avatar_seed, pin).await
 }
 
 #[tauri::command]
-pub async fn core_setup_local_onboarding(
-    bridge: State<'_, CoreBridge>,
-    name: String,
-    avatar_seed: Option<String>,
-    pin: Option<String>,
-) -> Result<Value, String> {
+pub async fn profiles_setup(bridge: State<'_, CoreBridge>, name: String, avatar_seed: Option<String>, pin: Option<String>) -> Result<Value, String> {
     bridge.setup_local_onboarding(&name, avatar_seed, pin).await
 }
 
 #[tauri::command]
-pub async fn core_select_profile(
-    bridge: State<'_, CoreBridge>,
-    profile_id: String,
-    pin: Option<String>,
-) -> Result<Value, String> {
+pub async fn profiles_select(bridge: State<'_, CoreBridge>, profile_id: String, pin: Option<String>) -> Result<Value, String> {
     bridge.select_profile(&profile_id, pin).await
 }
 
 #[tauri::command]
-pub async fn core_update_profile(
+pub async fn profiles_update(
     bridge: State<'_, CoreBridge>,
     profile_id: String,
     name: Option<String>,
     avatar_seed: Option<String>,
+    pin: Option<String>,
 ) -> Result<Value, String> {
-    bridge.update_profile(&profile_id, name, avatar_seed).await
+    bridge.update_profile(&profile_id, name, avatar_seed, pin).await
 }
 
 #[tauri::command]
-pub async fn core_delete_profile(
-    bridge: State<'_, CoreBridge>,
-    profile_id: String,
-    pin: Option<String>,
-) -> Result<Value, String> {
+pub async fn profiles_delete(bridge: State<'_, CoreBridge>, profile_id: String, pin: Option<String>) -> Result<Value, String> {
     bridge.delete_profile(&profile_id, pin).await
 }
 
 #[tauri::command]
-pub async fn core_set_pin(
+pub async fn profiles_set_pin(
     bridge: State<'_, CoreBridge>,
     profile_id: String,
     pin: Option<String>,
+    current_pin: Option<String>,
 ) -> Result<Value, String> {
-    bridge.set_pin(&profile_id, pin).await
+    bridge.set_pin(&profile_id, pin, current_pin).await
 }
 
 #[tauri::command]
-pub async fn core_heartbeat_profile(
-    bridge: State<'_, CoreBridge>,
-    profile_id: String,
-) -> Result<Value, String> {
+pub async fn profiles_heartbeat(bridge: State<'_, CoreBridge>, profile_id: String) -> Result<Value, String> {
     bridge.heartbeat_profile(&profile_id).await
 }
 
 #[tauri::command]
-pub async fn core_release_profile(
-    bridge: State<'_, CoreBridge>,
-    profile_id: String,
-) -> Result<Value, String> {
+pub async fn profiles_release(bridge: State<'_, CoreBridge>, profile_id: String) -> Result<Value, String> {
     bridge.release_profile(&profile_id).await
 }
 
+// ── Preferences (/api/v1/profile/preferences) ────────────────────────────────
+
 #[tauri::command]
-pub async fn core_resolve_streams(
-    bridge: State<'_, CoreBridge>,
-    media_type: String,
-    id: String,
-) -> Result<Value, String> {
+pub async fn preferences_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.get_preferences().await
+}
+
+#[tauri::command]
+pub async fn preferences_update(bridge: State<'_, CoreBridge>, payload: Value) -> Result<Value, String> {
+    bridge.update_preferences(payload).await
+}
+
+// ── Streams & Continue Watching (/api/v1/streams, /api/v1/continue-watching) ─
+
+#[tauri::command]
+pub async fn streams_resolve(bridge: State<'_, CoreBridge>, media_type: String, id: String) -> Result<Value, String> {
     bridge.resolve_streams(&media_type, &id).await
 }
 
 #[tauri::command]
-pub async fn core_get_continue_watching(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
+pub async fn continue_watching_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.get_continue_watching().await
 }
 
 #[tauri::command]
-pub async fn core_save_continue_watching(
-    bridge: State<'_, CoreBridge>,
-    payload: Value,
-) -> Result<Value, String> {
+pub async fn continue_watching_save(bridge: State<'_, CoreBridge>, payload: Value) -> Result<Value, String> {
     bridge.save_continue_watching(payload).await
 }
 
 #[tauri::command]
-pub async fn core_list_installed_addons(
-    bridge: State<'_, CoreBridge>,
-) -> Result<Value, String> {
+pub async fn continue_watching_delete(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.delete_continue_watching(&media_type, &tmdb_id).await
+}
+
+// ── Addons (/api/v1/addons) ──────────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn addons_list(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.list_installed_addons().await
 }
 
 #[tauri::command]
-pub async fn core_install_addon(
-    bridge: State<'_, CoreBridge>,
-    manifest_url: String,
-) -> Result<Value, String> {
+pub async fn addons_install(bridge: State<'_, CoreBridge>, manifest_url: String) -> Result<Value, String> {
     bridge.install_addon(&manifest_url).await
 }
+
+#[tauri::command]
+pub async fn addons_custom_install(bridge: State<'_, CoreBridge>, manifest_url: String, force: Option<bool>) -> Result<Value, String> {
+    bridge.custom_install_addon(&manifest_url, force).await
+}
+
+// ── Watchlist (/api/v1/watchlist) ────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn watchlist_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.get_watchlist().await
+}
+
+#[tauri::command]
+pub async fn watchlist_add(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.add_to_watchlist(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn watchlist_remove(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.remove_from_watchlist(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn watchlist_check(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.check_watchlist(&media_type, &tmdb_id).await
+}
+
+// ── Favorites (/api/v1/favorites) ────────────────────────────────────────────
+
+#[tauri::command]
+pub async fn favorites_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.get_favorites().await
+}
+
+#[tauri::command]
+pub async fn favorites_add(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.add_to_favorites(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn favorites_remove(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.remove_from_favorites(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn favorites_check(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.check_favorites(&media_type, &tmdb_id).await
+}
+
+// ── Watched History (/api/v1/watched) ────────────────────────────────────────
+
+#[tauri::command]
+pub async fn watched_get_history(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.get_watched_history().await
+}
+
+#[tauri::command]
+pub async fn watched_mark(bridge: State<'_, CoreBridge>, payload: Value) -> Result<Value, String> {
+    bridge.mark_watched(payload).await
+}
+
+#[tauri::command]
+pub async fn watched_remove(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.remove_watched(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn library_get_status(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.get_library_status(&media_type, &tmdb_id).await
+}
+
+
+
+
