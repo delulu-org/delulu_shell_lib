@@ -398,19 +398,21 @@ impl CoreBridge {
     // ── Library (Watchlist, Favorites, Watched) ────────────────────────────────
 
     pub async fn get_watchlist(&self) -> Result<Value, String> {
-        let req = self.request(Method::GET, "/api/v1/watchlist").await?;
+        let req = self.request(Method::GET, "/api/v1/library/watchlist").await?;
         self.execute_json(req).await
     }
 
     pub async fn add_to_watchlist(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
-        let req = self.request(Method::POST, "/api/v1/watchlist").await?
-            .json(&json!({ "media_type": media_type, "tmdb_id": tmdb_id }));
+        let id: u32 = tmdb_id.parse().unwrap_or(0);
+        let req = self.request(Method::POST, "/api/v1/library/watchlist").await?
+            .json(&json!({ "media_type": media_type, "tmdb_id": id }));
         self.execute_json(req).await
     }
 
     pub async fn remove_from_watchlist(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
-        let path = format!("/api/v1/watchlist/{}/{}", media_type, tmdb_id);
-        let req = self.request(Method::DELETE, &path).await?;
+        let id: u32 = tmdb_id.parse().unwrap_or(0);
+        let req = self.request(Method::DELETE, "/api/v1/library/watchlist").await?
+            .json(&json!({ "media_type": media_type, "tmdb_id": id }));
         self.execute_json(req).await
     }
 
@@ -421,25 +423,50 @@ impl CoreBridge {
     }
 
     pub async fn get_favorites(&self) -> Result<Value, String> {
-        let req = self.request(Method::GET, "/api/v1/favorites").await?;
+        let req = self.request(Method::GET, "/api/v1/library/favorites").await?;
         self.execute_json(req).await
     }
 
     pub async fn add_to_favorites(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
-        let req = self.request(Method::POST, "/api/v1/favorites").await?
-            .json(&json!({ "media_type": media_type, "tmdb_id": tmdb_id }));
+        let id: u32 = tmdb_id.parse().unwrap_or(0);
+        let req = self.request(Method::POST, "/api/v1/library/favorites").await?
+            .json(&json!({ "media_type": media_type, "tmdb_id": id }));
         self.execute_json(req).await
     }
 
     pub async fn remove_from_favorites(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
-        let path = format!("/api/v1/favorites/{}/{}", media_type, tmdb_id);
-        let req = self.request(Method::DELETE, &path).await?;
+        let id: u32 = tmdb_id.parse().unwrap_or(0);
+        let req = self.request(Method::DELETE, "/api/v1/library/favorites").await?
+            .json(&json!({ "media_type": media_type, "tmdb_id": id }));
         self.execute_json(req).await
     }
 
     pub async fn check_favorites(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
         let path = format!("/api/v1/favorites/check/{}/{}", media_type, tmdb_id);
         let req = self.request(Method::GET, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn get_library_ids(&self) -> Result<Value, String> {
+        let req = self.request(Method::GET, "/api/v1/library/ids").await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn get_meta_status(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/meta_status/{}/{}", media_type, tmdb_id);
+        let req = self.request(Method::GET, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn get_batch_meta_status(&self, keys: Vec<String>) -> Result<Value, String> {
+        let req = self.request(Method::POST, "/api/v1/meta_status/batch").await?
+            .json(&json!({ "keys": keys }));
+        self.execute_json(req).await
+    }
+
+    pub async fn mutate_watched(&self, payload: Value) -> Result<Value, String> {
+        let req = self.request(Method::POST, "/api/v1/watched/mutate").await?
+            .json(&payload);
         self.execute_json(req).await
     }
 

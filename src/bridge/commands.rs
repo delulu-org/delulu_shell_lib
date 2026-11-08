@@ -230,6 +230,26 @@ pub async fn library_get_status(bridge: State<'_, CoreBridge>, media_type: Strin
     bridge.get_library_status(&media_type, &tmdb_id).await
 }
 
+#[tauri::command]
+pub async fn library_get_ids(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.get_library_ids().await
+}
+
+#[tauri::command]
+pub async fn meta_status_get(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
+    bridge.get_meta_status(&media_type, &tmdb_id).await
+}
+
+#[tauri::command]
+pub async fn meta_status_get_batch(bridge: State<'_, CoreBridge>, keys: Vec<String>) -> Result<Value, String> {
+    bridge.get_batch_meta_status(keys).await
+}
+
+#[tauri::command]
+pub async fn watched_mutate(bridge: State<'_, CoreBridge>, payload: Value) -> Result<Value, String> {
+    bridge.mutate_watched(payload).await
+}
+
 
 
 

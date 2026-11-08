@@ -54,5 +54,9 @@ permissions = [
     "allow-watched-get-history",
     "allow-watched-mark",
     "allow-watched-remove",
-    "allow-library-get-status"
+    "allow-library-get-status",
+    "allow-library-get-ids",
+    "allow-meta-status-get",
+    "allow-meta-status-get-batch",
+    "allow-watched-mutate"
 ]

@@ -6,11 +6,14 @@
 import { callPlugin } from './ipc';
 import type {
     AccountResponse,
+    BatchMetaStatusResponse,
     CoreSession,
     InstalledAddon,
+    LibraryIdsResponse,
     LibraryItem,
     LibraryStatusResponse,
     MarkWatchedPayload,
+    MetaStatus,
     OAuthUrlResponse,
     ProfileListResponse,
     ProfilePreferences,
@@ -19,6 +22,7 @@ import type {
     ContinueWatchingPayload,
     UpdatePreferencesPayload,
     WatchedHistoryItem,
+    WatchedMutationRequest,
 } from './types';
 
 export const coreApi = {
@@ -207,6 +211,25 @@ export const coreApi = {
             callPlugin<LibraryStatusResponse>('library_get_status', {
                 media_type: mediaType,
                 tmdb_id: tmdbId,
+            }),
+
+        getIds: (): Promise<LibraryIdsResponse> =>
+            callPlugin<LibraryIdsResponse>('library_get_ids'),
+
+        getMetaStatus: (mediaType: 'movie' | 'tv' | string, tmdbId: string | number): Promise<MetaStatus> =>
+            callPlugin<MetaStatus>('meta_status_get', {
+                media_type: mediaType,
+                tmdb_id: String(tmdbId),
+            }),
+
+        getBatchMetaStatus: (keys: string[]): Promise<BatchMetaStatusResponse> =>
+            callPlugin<BatchMetaStatusResponse>('meta_status_get_batch', {
+                keys,
+            }),
+
+        mutateWatched: (payload: WatchedMutationRequest): Promise<{ ok: boolean; action: string; count: number }> =>
+            callPlugin<{ ok: boolean; action: string; count: number }>('watched_mutate', {
+                payload,
             }),
     },
 

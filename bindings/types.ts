@@ -180,6 +180,49 @@ export interface LibraryStatusResponse {
     is_watched: boolean;
 }
 
+export interface WatchedItemKey {
+    season?: number;
+    episode?: number;
+}
+
+export interface WatchedMetaHierarchy {
+    title_watched: boolean;
+    seasons: number[];
+    episodes: Record<string, number[]>;
+}
+
+export interface MetaStatus {
+    ok?: boolean;
+    media_type: 'movie' | 'tv';
+    tmdb_id: number;
+    in_watchlist: boolean;
+    is_favorite: boolean;
+    watched: WatchedMetaHierarchy;
+}
+
+export interface BatchMetaItemStatus {
+    in_watchlist: boolean;
+    is_favorite: boolean;
+}
+
+export interface BatchMetaStatusResponse {
+    ok?: boolean;
+    statuses: Record<string, BatchMetaItemStatus>;
+}
+
+export interface WatchedMutationRequest {
+    media_type: 'movie' | 'tv';
+    tmdb_id: number;
+    action: 'mark' | 'unmark';
+    items: WatchedItemKey[];
+}
+
+export interface LibraryIdsResponse {
+    ok?: boolean;
+    watchlist: string[];
+    favorites: string[];
+}
+
 // ── Addons ──────────────────────────────────────────────────────────────────
 
 export interface AddonManifest {
