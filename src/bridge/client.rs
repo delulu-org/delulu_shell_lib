@@ -408,17 +408,6 @@ impl CoreBridge {
         self.execute_json(req).await
     }
 
-    pub async fn get_watchlist(&self, limit: Option<u32>, offset: Option<u32>) -> Result<Value, String> {
-        let path = match (limit, offset) {
-            (Some(l), Some(o)) => format!("/api/v1/library/watchlist?limit={}&offset={}", l, o),
-            (Some(l), None) => format!("/api/v1/library/watchlist?limit={}", l),
-            (None, Some(o)) => format!("/api/v1/library/watchlist?offset={}", o),
-            (None, None) => "/api/v1/library/watchlist".to_string(),
-        };
-        let req = self.request(Method::GET, &path).await?;
-        self.execute_json(req).await
-    }
-
     pub async fn add_to_watchlist(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
         let id: u32 = tmdb_id.parse().unwrap_or(0);
         let req = self.request(Method::POST, "/api/v1/library/watchlist").await?
@@ -435,17 +424,6 @@ impl CoreBridge {
 
     pub async fn check_watchlist(&self, media_type: &str, tmdb_id: &str) -> Result<Value, String> {
         let path = format!("/api/v1/watchlist/check/{}/{}", media_type, tmdb_id);
-        let req = self.request(Method::GET, &path).await?;
-        self.execute_json(req).await
-    }
-
-    pub async fn get_favorites(&self, limit: Option<u32>, offset: Option<u32>) -> Result<Value, String> {
-        let path = match (limit, offset) {
-            (Some(l), Some(o)) => format!("/api/v1/library/favorites?limit={}&offset={}", l, o),
-            (Some(l), None) => format!("/api/v1/library/favorites?limit={}", l),
-            (None, Some(o)) => format!("/api/v1/library/favorites?offset={}", o),
-            (None, None) => "/api/v1/library/favorites".to_string(),
-        };
         let req = self.request(Method::GET, &path).await?;
         self.execute_json(req).await
     }

@@ -408,6 +408,53 @@ pub async fn fetch_tv_details(id: u64) -> Result<DetailsPayload, String> {
     ).with_seasons(seasons).with_cast(cast))
 }
 
+#[derive(Debug, Deserialize)]
+struct TmdbLightweightTitleRaw {
+    pub id: u64,
+    pub title: Option<String>,
+    pub name: Option<String>,
+    pub poster_path: Option<String>,
+    pub release_date: Option<String>,
+    pub first_air_date: Option<String>,
+    pub vote_average: Option<f64>,
+}
+
+/// Lightweight fetch strictly for library grid cards.
+/// Never fetches credits, images, seasons, or backdrops from TMDB.
+pub async fn fetch_lightweight_card(media_type: &str, id: u64) -> Result<crate::engine::models::MediaCard, String> {
+    let client = Client::new();
+    let mt = if media_type == "tv" { "tv" } else { "movie" };
+    let url = format!("{}?language=en-US", tmdb_url(&format!("/{}/{}", mt, id)));
+
+    let raw: TmdbLightweightTitleRaw = client
+        .get(&url)
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let year = raw.release_date.as_deref()
+        .or(raw.first_air_date.as_deref())
+        .and_then(|d| d.split('-').next())
+        .map(str::to_string);
+
+    Ok(crate::engine::models::MediaCard {
+        id: raw.id,
+        media_type: mt.to_string(),
+        title: raw.title.or(raw.name).unwrap_or_default(),
+        poster_path: raw.poster_path.as_deref().map(|p| poster_url(p, "w500")),
+        release_year: year,
+        rating: raw.vote_average,
+        backdrop_path: None,
+        overview: None,
+        genres: vec![],
+        logo_url: None,
+        imdb_rating: None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

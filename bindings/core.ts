@@ -175,9 +175,6 @@ export const coreApi = {
                 tmdb_id: tmdbId,
             }),
 
-        getFavorites: (): Promise<{ ok: boolean; items: LibraryItem[] }> =>
-            callPlugin<{ ok: boolean; items: LibraryItem[] }>('favorites_get'),
-
         addToFavorites: (mediaType: 'movie' | 'tv' | string, tmdbId: string): Promise<{ ok: boolean }> =>
             callPlugin<{ ok: boolean }>('favorites_add', {
                 media_type: mediaType,
@@ -219,12 +216,6 @@ export const coreApi = {
 
         getAllCards: (limit?: number, offset?: number): Promise<{ watchlist: MediaCard[]; favorites: MediaCard[] }> =>
             callPlugin<{ watchlist: MediaCard[]; favorites: MediaCard[] }>('library_get_all_cards', { limit, offset }),
-
-        getWatchlistCards: (limit?: number, offset?: number): Promise<MediaCard[]> =>
-            callPlugin<MediaCard[]>('library_get_watchlist_cards', { limit, offset }),
-
-        getFavoritesCards: (limit?: number, offset?: number): Promise<MediaCard[]> =>
-            callPlugin<MediaCard[]>('library_get_favorites_cards', { limit, offset }),
 
         getMetaStatus: (mediaType: 'movie' | 'tv' | string, tmdbId: string | number): Promise<MetaStatus> =>
             callPlugin<MetaStatus>('meta_status_get', {

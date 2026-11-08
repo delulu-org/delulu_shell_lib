@@ -103,40 +103,38 @@ pub async fn get_details_feed(media_type: String, id: u64) -> Result<DetailsPayl
 pub async fn get_media_card(media_type: String, id: u64) -> Result<MediaCard, String> {
     let key = format!("{}_{}", media_type, id);
 
-    // 1. Check L1 RAM / L2 Disk cache (~0ms)
+    // 1. Check L1/L2 cache for dedicated lightweight library card (~0ms)
+    if let Some(entry) = disk_cache::read_cache_disk("library_card", &key).await {
+        if let Ok(card) = serde_json::from_str::<MediaCard>(&entry.body) {
+            return Ok(card);
+        }
+    }
+
+    // 2. Check if full details was already cached from browsing
     if let Some(entry) = disk_cache::read_cache_disk("details", &key).await {
         if let Ok(details) = serde_json::from_str::<DetailsPayload>(&entry.body) {
             return Ok(MediaCard {
                 id: details.id,
                 title: details.title,
                 poster_path: details.poster_path,
-                backdrop_path: details.backdrop_path,
+                backdrop_path: None,
                 media_type: details.media_type,
                 release_year: details.release_year,
                 rating: details.rating,
-                overview: details.overview,
-                genres: details.genres,
-                logo_url: details.logo_url,
-                imdb_rating: details.imdb_rating,
+                overview: None,
+                genres: vec![],
+                logo_url: None,
+                imdb_rating: None,
             });
         }
     }
 
-    // 2. Cold miss: fetch details (which caches to disk), then extract lightweight MediaCard
-    let details = layouts::details::get_details_feed(&media_type, id).await?;
-    Ok(MediaCard {
-        id: details.id,
-        title: details.title,
-        poster_path: details.poster_path,
-        backdrop_path: details.backdrop_path,
-        media_type: details.media_type,
-        release_year: details.release_year,
-        rating: details.rating,
-        overview: details.overview,
-        genres: details.genres,
-        logo_url: details.logo_url,
-        imdb_rating: details.imdb_rating,
-    })
+    // 3. Cold miss: fetch strictly lightweight card from TMDB (NO credits, NO images, NO seasons)
+    let card = tmdb::fetch_lightweight_card(&media_type, id).await?;
+    if let Ok(serialized) = serde_json::to_string(&card) {
+        disk_cache::write_cache_disk("library_card", &key, None, &serialized).await;
+    }
+    Ok(card)
 }
 
 #[tauri::command]

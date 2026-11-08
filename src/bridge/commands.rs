@@ -167,11 +167,6 @@ pub async fn addons_custom_install(bridge: State<'_, CoreBridge>, manifest_url: 
 // ── Watchlist (/api/v1/watchlist) ────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn watchlist_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
-    bridge.get_watchlist(None, None).await
-}
-
-#[tauri::command]
 pub async fn watchlist_add(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
     bridge.add_to_watchlist(&media_type, &tmdb_id).await
 }
@@ -187,11 +182,6 @@ pub async fn watchlist_check(bridge: State<'_, CoreBridge>, media_type: String, 
 }
 
 // ── Favorites (/api/v1/favorites) ────────────────────────────────────────────
-
-#[tauri::command]
-pub async fn favorites_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
-    bridge.get_favorites(None, None).await
-}
 
 #[tauri::command]
 pub async fn favorites_add(bridge: State<'_, CoreBridge>, media_type: String, tmdb_id: String) -> Result<Value, String> {
@@ -274,11 +264,6 @@ async fn hydrate_items_array(items: Vec<Value>) -> Vec<crate::engine::models::Me
     futures_util::future::join_all(futures).await.into_iter().flatten().collect()
 }
 
-async fn hydrate_library_cards(raw: Value) -> Result<Vec<crate::engine::models::MediaCard>, String> {
-    let items = raw.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
-    Ok(hydrate_items_array(items).await)
-}
-
 #[derive(Debug, serde::Serialize, serde::Deserialize)]
 pub struct UnifiedLibraryCards {
     pub watchlist: Vec<crate::engine::models::MediaCard>,
@@ -304,26 +289,6 @@ pub async fn library_get_all_cards(
         watchlist,
         favorites,
     })
-}
-
-#[tauri::command]
-pub async fn library_get_watchlist_cards(
-    bridge: State<'_, CoreBridge>,
-    limit: Option<u32>,
-    offset: Option<u32>,
-) -> Result<Vec<crate::engine::models::MediaCard>, String> {
-    let raw = bridge.get_watchlist(limit, offset).await?;
-    hydrate_library_cards(raw).await
-}
-
-#[tauri::command]
-pub async fn library_get_favorites_cards(
-    bridge: State<'_, CoreBridge>,
-    limit: Option<u32>,
-    offset: Option<u32>,
-) -> Result<Vec<crate::engine::models::MediaCard>, String> {
-    let raw = bridge.get_favorites(limit, offset).await?;
-    hydrate_library_cards(raw).await
 }
 
 
