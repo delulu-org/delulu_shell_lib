@@ -100,6 +100,46 @@ pub async fn get_details_feed(media_type: String, id: u64) -> Result<DetailsPayl
 }
 
 #[tauri::command]
+pub async fn get_media_card(media_type: String, id: u64) -> Result<MediaCard, String> {
+    let key = format!("{}_{}", media_type, id);
+
+    // 1. Check L1 RAM / L2 Disk cache (~0ms)
+    if let Some(entry) = disk_cache::read_cache_disk("details", &key).await {
+        if let Ok(details) = serde_json::from_str::<DetailsPayload>(&entry.body) {
+            return Ok(MediaCard {
+                id: details.id,
+                title: details.title,
+                poster_path: details.poster_path,
+                backdrop_path: details.backdrop_path,
+                media_type: details.media_type,
+                release_year: details.release_year,
+                rating: details.rating,
+                overview: details.overview,
+                genres: details.genres,
+                logo_url: details.logo_url,
+                imdb_rating: details.imdb_rating,
+            });
+        }
+    }
+
+    // 2. Cold miss: fetch details (which caches to disk), then extract lightweight MediaCard
+    let details = layouts::details::get_details_feed(&media_type, id).await?;
+    Ok(MediaCard {
+        id: details.id,
+        title: details.title,
+        poster_path: details.poster_path,
+        backdrop_path: details.backdrop_path,
+        media_type: details.media_type,
+        release_year: details.release_year,
+        rating: details.rating,
+        overview: details.overview,
+        genres: details.genres,
+        logo_url: details.logo_url,
+        imdb_rating: details.imdb_rating,
+    })
+}
+
+#[tauri::command]
 pub async fn get_tv_season_episodes(tv_id: u64, season_number: u32) -> Result<Vec<EpisodeItem>, String> {
     layouts::details::get_tv_season_episodes(tv_id, season_number).await
 }

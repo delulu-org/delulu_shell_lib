@@ -250,9 +250,7 @@ pub async fn watched_mutate(bridge: State<'_, CoreBridge>, payload: Value) -> Re
     bridge.mutate_watched(payload).await
 }
 
-async fn hydrate_library_cards(raw: Value) -> Result<Vec<crate::engine::models::MediaCard>, String> {
-    use crate::engine::models::MediaCard;
-    let items = raw.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+async fn hydrate_items_array(items: Vec<Value>) -> Vec<crate::engine::models::MediaCard> {
     let mut pairs = Vec::new();
     for it in items {
         if let (Some(media_type), Some(tmdb_id)) = (
@@ -264,29 +262,48 @@ async fn hydrate_library_cards(raw: Value) -> Result<Vec<crate::engine::models::
     }
 
     let futures = pairs.into_iter().map(|(media_type, tmdb_id)| async move {
-        match crate::engine::layouts::details::get_details_feed(&media_type, tmdb_id).await {
-            Ok(details) => Some(MediaCard {
-                id: details.id,
-                title: details.title,
-                poster_path: details.poster_path,
-                backdrop_path: details.backdrop_path,
-                media_type: details.media_type,
-                release_year: details.release_year,
-                rating: details.rating,
-                overview: details.overview,
-                genres: details.genres,
-                logo_url: details.logo_url,
-                imdb_rating: details.imdb_rating,
-            }),
+        match crate::engine::commands::get_media_card(media_type.clone(), tmdb_id).await {
+            Ok(card) => Some(card),
             Err(e) => {
-                eprintln!("[Library] Details hydration failed for {}:{}: {}", media_type, tmdb_id, e);
+                eprintln!("[Library] Card hydration failed for {}:{}: {}", media_type, tmdb_id, e);
                 None
             }
         }
     });
 
-    let cards: Vec<MediaCard> = futures_util::future::join_all(futures).await.into_iter().flatten().collect();
-    Ok(cards)
+    futures_util::future::join_all(futures).await.into_iter().flatten().collect()
+}
+
+async fn hydrate_library_cards(raw: Value) -> Result<Vec<crate::engine::models::MediaCard>, String> {
+    let items = raw.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    Ok(hydrate_items_array(items).await)
+}
+
+#[derive(Debug, serde::Serialize, serde::Deserialize)]
+pub struct UnifiedLibraryCards {
+    pub watchlist: Vec<crate::engine::models::MediaCard>,
+    pub favorites: Vec<crate::engine::models::MediaCard>,
+}
+
+#[tauri::command]
+pub async fn library_get_all_cards(
+    bridge: State<'_, CoreBridge>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<UnifiedLibraryCards, String> {
+    let raw = bridge.get_unified_library(limit, offset).await?;
+    let wl_items = raw.get("watchlist").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let fav_items = raw.get("favorites").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+
+    let (watchlist, favorites) = tokio::join!(
+        hydrate_items_array(wl_items),
+        hydrate_items_array(fav_items),
+    );
+
+    Ok(UnifiedLibraryCards {
+        watchlist,
+        favorites,
+    })
 }
 
 #[tauri::command]

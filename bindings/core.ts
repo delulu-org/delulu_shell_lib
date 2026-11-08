@@ -217,6 +217,9 @@ export const coreApi = {
         getIds: (): Promise<LibraryIdsResponse> =>
             callPlugin<LibraryIdsResponse>('library_get_ids'),
 
+        getAllCards: (limit?: number, offset?: number): Promise<{ watchlist: MediaCard[]; favorites: MediaCard[] }> =>
+            callPlugin<{ watchlist: MediaCard[]; favorites: MediaCard[] }>('library_get_all_cards', { limit, offset }),
+
         getWatchlistCards: (limit?: number, offset?: number): Promise<MediaCard[]> =>
             callPlugin<MediaCard[]>('library_get_watchlist_cards', { limit, offset }),
 

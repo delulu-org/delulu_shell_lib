@@ -47,6 +47,15 @@ export const engineApi = {
         }),
 
     /**
+     * Retrieve lightweight media card (poster, title, year, rating) using L1/L2 cache.
+     */
+    getMediaCard: (mediaType: 'movie' | 'tv' | string, id: number): Promise<MediaCard> =>
+        callPlugin<MediaCard>('get_media_card', {
+            media_type: mediaType,
+            id,
+        }),
+
+    /**
      * Retrieve episodes for a specific TV show season.
      */
     getTvSeasonEpisodes: (tvId: number, seasonNumber: number): Promise<EpisodeItem[]> =>

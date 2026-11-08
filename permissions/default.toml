@@ -56,8 +56,10 @@ permissions = [
     "allow-watched-remove",
     "allow-library-get-status",
     "allow-library-get-ids",
+    "allow-library-get-all-cards",
     "allow-library-get-watchlist-cards",
     "allow-library-get-favorites-cards",
+    "allow-get-media-card",
     "allow-meta-status-get",
     "allow-meta-status-get-batch",
     "allow-watched-mutate"
