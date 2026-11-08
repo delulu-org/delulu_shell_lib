@@ -397,8 +397,14 @@ impl CoreBridge {
 
     // ── Library (Watchlist, Favorites, Watched) ────────────────────────────────
 
-    pub async fn get_watchlist(&self) -> Result<Value, String> {
-        let req = self.request(Method::GET, "/api/v1/library/watchlist").await?;
+    pub async fn get_watchlist(&self, limit: Option<u32>, offset: Option<u32>) -> Result<Value, String> {
+        let path = match (limit, offset) {
+            (Some(l), Some(o)) => format!("/api/v1/library/watchlist?limit={}&offset={}", l, o),
+            (Some(l), None) => format!("/api/v1/library/watchlist?limit={}", l),
+            (None, Some(o)) => format!("/api/v1/library/watchlist?offset={}", o),
+            (None, None) => "/api/v1/library/watchlist".to_string(),
+        };
+        let req = self.request(Method::GET, &path).await?;
         self.execute_json(req).await
     }
 
@@ -422,8 +428,14 @@ impl CoreBridge {
         self.execute_json(req).await
     }
 
-    pub async fn get_favorites(&self) -> Result<Value, String> {
-        let req = self.request(Method::GET, "/api/v1/library/favorites").await?;
+    pub async fn get_favorites(&self, limit: Option<u32>, offset: Option<u32>) -> Result<Value, String> {
+        let path = match (limit, offset) {
+            (Some(l), Some(o)) => format!("/api/v1/library/favorites?limit={}&offset={}", l, o),
+            (Some(l), None) => format!("/api/v1/library/favorites?limit={}", l),
+            (None, Some(o)) => format!("/api/v1/library/favorites?offset={}", o),
+            (None, None) => "/api/v1/library/favorites".to_string(),
+        };
+        let req = self.request(Method::GET, &path).await?;
         self.execute_json(req).await
     }
 

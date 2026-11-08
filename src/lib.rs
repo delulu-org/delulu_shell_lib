@@ -53,6 +53,8 @@ pub fn invoke_handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> 
         bridge::commands::watched_remove,
         bridge::commands::library_get_status,
         bridge::commands::library_get_ids,
+        bridge::commands::library_get_watchlist_cards,
+        bridge::commands::library_get_favorites_cards,
         bridge::commands::meta_status_get,
         bridge::commands::meta_status_get_batch,
         bridge::commands::watched_mutate,

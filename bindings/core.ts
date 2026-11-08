@@ -13,6 +13,7 @@ import type {
     LibraryItem,
     LibraryStatusResponse,
     MarkWatchedPayload,
+    MediaCard,
     MetaStatus,
     OAuthUrlResponse,
     ProfileListResponse,
@@ -215,6 +216,12 @@ export const coreApi = {
 
         getIds: (): Promise<LibraryIdsResponse> =>
             callPlugin<LibraryIdsResponse>('library_get_ids'),
+
+        getWatchlistCards: (limit?: number, offset?: number): Promise<MediaCard[]> =>
+            callPlugin<MediaCard[]>('library_get_watchlist_cards', { limit, offset }),
+
+        getFavoritesCards: (limit?: number, offset?: number): Promise<MediaCard[]> =>
+            callPlugin<MediaCard[]>('library_get_favorites_cards', { limit, offset }),
 
         getMetaStatus: (mediaType: 'movie' | 'tv' | string, tmdbId: string | number): Promise<MetaStatus> =>
             callPlugin<MetaStatus>('meta_status_get', {

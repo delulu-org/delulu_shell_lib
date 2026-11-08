@@ -168,7 +168,7 @@ pub async fn addons_custom_install(bridge: State<'_, CoreBridge>, manifest_url: 
 
 #[tauri::command]
 pub async fn watchlist_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
-    bridge.get_watchlist().await
+    bridge.get_watchlist(None, None).await
 }
 
 #[tauri::command]
@@ -190,7 +190,7 @@ pub async fn watchlist_check(bridge: State<'_, CoreBridge>, media_type: String, 
 
 #[tauri::command]
 pub async fn favorites_get(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
-    bridge.get_favorites().await
+    bridge.get_favorites(None, None).await
 }
 
 #[tauri::command]
@@ -249,6 +249,66 @@ pub async fn meta_status_get_batch(bridge: State<'_, CoreBridge>, keys: Vec<Stri
 pub async fn watched_mutate(bridge: State<'_, CoreBridge>, payload: Value) -> Result<Value, String> {
     bridge.mutate_watched(payload).await
 }
+
+async fn hydrate_library_cards(raw: Value) -> Result<Vec<crate::engine::models::MediaCard>, String> {
+    use crate::engine::models::MediaCard;
+    let items = raw.get("items").and_then(|v| v.as_array()).cloned().unwrap_or_default();
+    let mut pairs = Vec::new();
+    for it in items {
+        if let (Some(media_type), Some(tmdb_id)) = (
+            it.get("media_type").and_then(|m| m.as_str()),
+            it.get("tmdb_id").and_then(|id| id.as_u64()),
+        ) {
+            pairs.push((media_type.to_string(), tmdb_id));
+        }
+    }
+
+    let futures = pairs.into_iter().map(|(media_type, tmdb_id)| async move {
+        match crate::engine::layouts::details::get_details_feed(&media_type, tmdb_id).await {
+            Ok(details) => Some(MediaCard {
+                id: details.id,
+                title: details.title,
+                poster_path: details.poster_path,
+                backdrop_path: details.backdrop_path,
+                media_type: details.media_type,
+                release_year: details.release_year,
+                rating: details.rating,
+                overview: details.overview,
+                genres: details.genres,
+                logo_url: details.logo_url,
+                imdb_rating: details.imdb_rating,
+            }),
+            Err(e) => {
+                eprintln!("[Library] Details hydration failed for {}:{}: {}", media_type, tmdb_id, e);
+                None
+            }
+        }
+    });
+
+    let cards: Vec<MediaCard> = futures_util::future::join_all(futures).await.into_iter().flatten().collect();
+    Ok(cards)
+}
+
+#[tauri::command]
+pub async fn library_get_watchlist_cards(
+    bridge: State<'_, CoreBridge>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<crate::engine::models::MediaCard>, String> {
+    let raw = bridge.get_watchlist(limit, offset).await?;
+    hydrate_library_cards(raw).await
+}
+
+#[tauri::command]
+pub async fn library_get_favorites_cards(
+    bridge: State<'_, CoreBridge>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Vec<crate::engine::models::MediaCard>, String> {
+    let raw = bridge.get_favorites(limit, offset).await?;
+    hydrate_library_cards(raw).await
+}
+
 
 
 
