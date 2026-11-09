@@ -64,7 +64,6 @@ pub fn invoke_handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> 
         engine::commands::get_media_card,
         engine::commands::get_tv_season_episodes,
         engine::commands::get_random_feed,
-        engine::commands::get_hero_meta,
         engine::commands::get_trailer_video,
         engine::commands::search_catalog,
         engine::commands::clear_disk_cache,

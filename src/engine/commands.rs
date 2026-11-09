@@ -1,5 +1,5 @@
-use super::models::{BrowseFeed, DetailsPayload, EpisodeItem, HeroMeta, HomeFeed, MediaCard, SearchResult};
-use super::{core_bridge, disk_cache, layouts, search, tmdb};
+use super::models::{BrowseFeed, DetailsPayload, EpisodeItem, HomeFeed, MediaCard, SearchResult};
+use super::{disk_cache, layouts, search, tmdb};
 
 #[derive(serde::Deserialize)]
 struct TmdbVideoItem {
@@ -145,15 +145,6 @@ pub async fn get_tv_season_episodes(tv_id: u64, season_number: u32) -> Result<Ve
 #[tauri::command]
 pub async fn get_random_feed() -> Result<Vec<MediaCard>, String> {
     layouts::random::get_random_feed().await
-}
-
-#[tauri::command]
-pub async fn get_hero_meta(tmdb_id: u64, media_type: String) -> Result<HeroMeta, String> {
-    let mut meta = core_bridge::get_hero_meta(tmdb_id, &media_type).await?;
-    if meta.trailer_url.is_none() {
-        meta.trailer_url = fetch_youtube_trailer(tmdb_id, &media_type).await;
-    }
-    Ok(meta)
 }
 
 #[tauri::command]

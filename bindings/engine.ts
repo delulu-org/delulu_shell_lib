@@ -10,7 +10,6 @@ import type {
     BrowseFeed,
     DetailsPayload,
     EpisodeItem,
-    HeroMeta,
     HomeFeed,
     MediaCard,
     OAuthUrlResponse,
@@ -68,15 +67,6 @@ export const engineApi = {
      * Retrieve random curated media cards for the "Feeling Lucky / Random" experience.
      */
     getRandomFeed: (): Promise<MediaCard[]> => callPlugin<MediaCard[]>('get_random_feed'),
-
-    /**
-     * Retrieve extended hero metadata (official logo URL, IMDb rating, and trailer).
-     */
-    getHeroMeta: (tmdbId: number, mediaType: 'movie' | 'tv' | string): Promise<HeroMeta> =>
-        callPlugin<HeroMeta>('get_hero_meta', {
-            tmdb_id: tmdbId,
-            media_type: mediaType,
-        }),
 
     /**
      * Fetch YouTube trailer video key for the specified title.

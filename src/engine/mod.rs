@@ -4,7 +4,6 @@ pub mod feed_client;
 pub mod layouts;
 pub mod search;
 pub mod disk_cache;
-pub mod core_bridge;
 pub mod commands;
 
 pub use commands::*;

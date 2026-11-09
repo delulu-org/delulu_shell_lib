@@ -100,14 +100,6 @@ impl HeroItem {
     }
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize, Default)]
-pub struct HeroMeta {
-    pub logo_url: Option<String>,
-    #[serde(default)]
-    pub imdb_rating: Option<f64>,
-    pub trailer_url: Option<String>,
-}
-
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct SectionRow {
     pub id: String,

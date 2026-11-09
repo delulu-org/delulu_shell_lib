@@ -1,6 +1,6 @@
 use crate::engine::disk_cache;
 use crate::engine::models::{DetailsPayload, EpisodeItem};
-use crate::engine::{core_bridge, tmdb};
+use crate::engine::tmdb;
 
 pub async fn get_details_feed(media_type: &str, id: u64) -> Result<DetailsPayload, String> {
     let key = format!("{}_{}", media_type, id);
@@ -27,15 +27,10 @@ pub async fn get_details_feed(media_type: &str, id: u64) -> Result<DetailsPayloa
 }
 
 async fn fetch_and_cache_details(media_type: &str, id: u64) -> Result<DetailsPayload, String> {
-    let mut payload = match media_type {
+    let payload = match media_type {
         "tv" => tmdb::fetch_tv_details(id).await?,
         _ => tmdb::fetch_movie_details(id).await?,
     };
-
-    // Bridge hook: delulu_core provides IMDb rating
-    if let Some(rating) = core_bridge::get_imdb_rating(id, media_type).await {
-        payload.imdb_rating = Some(rating);
-    }
 
     if let Ok(serialized) = serde_json::to_string(&payload) {
         let key = format!("{}_{}", media_type, id);

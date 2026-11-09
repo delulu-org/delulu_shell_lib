@@ -300,12 +300,6 @@ export interface HeroItem {
     imdb_rating?: number | null;
 }
 
-export interface HeroMeta {
-    logo_url: string | null;
-    imdb_rating: number | string | null;
-    trailer_url: string | null;
-}
-
 export interface SectionRow {
     id: string;
     title: string;
