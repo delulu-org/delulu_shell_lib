@@ -181,7 +181,8 @@ pub fn handle_incoming_url<R: Runtime>(app: &AppHandle<R>, url_str: &str) {
     let payload = DeepLinkPayload::parse(url_str);
     eprintln!("[delulu_shell_lib::deeplink] Parsed deep-link payload: {:?}", payload);
 
-    // Bring main window to the foreground
+    // Bring main window to the foreground (desktop only)
+    #[cfg(any(target_os = "windows", target_os = "macos", target_os = "linux"))]
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
