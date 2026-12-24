@@ -9,7 +9,6 @@ import type {
     BatchMetaStatusResponse,
     CoreSession,
     LibraryIdsResponse,
-    LibraryItem,
     LibraryStatusResponse,
     MarkWatchedPayload,
     MediaCard,
@@ -276,9 +275,6 @@ export const coreApi = {
 
     // ── Library (/api/v1/watchlist, /api/v1/favorites, /api/v1/watched) ─────
     library: {
-        getWatchlist: (): Promise<{ ok: boolean; items: LibraryItem[] }> =>
-            callPlugin<{ ok: boolean; items: LibraryItem[] }>('watchlist_get'),
-
         addToWatchlist: (mediaType: 'movie' | 'tv' | string, tmdbId: string): Promise<{ ok: boolean }> =>
             callPlugin<{ ok: boolean }>('watchlist_add', {
                 media_type: mediaType,
