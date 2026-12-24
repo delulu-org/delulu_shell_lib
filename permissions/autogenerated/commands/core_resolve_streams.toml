@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-core-resolve-streams"
+description = "Enables the core_resolve_streams command without any pre-configured scope."
+commands.allow = ["core_resolve_streams"]
+
+[[permission]]
+identifier = "deny-core-resolve-streams"
+description = "Denies the core_resolve_streams command without any pre-configured scope."
+commands.deny = ["core_resolve_streams"]

@@ -1,0 +1,68 @@
+[package]
+name = "delulu_shell_lib"
+version = "1.0.0"
+description = "Delulu Shell Library - Shared multiplatform runtime, bridge, and deep-link engine"
+edition = "2021"
+
+[lib]
+name = "delulu_shell_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[build-dependencies]
+dotenvy = "0.15"
+
+[dependencies]
+tauri = { version = "2", features = [], optional = true }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+dotenvy = "0.15"
+delulu_core = { git = "https://github.com/delulu-org/delulu_core.git", tag = "v0.1.0" }
+directories = "6"
+rand = "0.8"
+tracing = "0.1"
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "fs", "io-util", "sync", "time"] }
+tokio-tungstenite = "0.30.0"
+futures-util = "0.3"
+reqwest = { version = "0.12", features = ["json", "rustls-tls"], default-features = false }
+hmac = "0.12"
+sha2 = "0.10"
+hex = "0.4"
+obfstr = "0.4"
+url = "2"
+
+[target.'cfg(target_os = "windows")'.dependencies]
+windows-sys = { version = "0.59", features = [
+    "Win32_Foundation",
+    "Win32_Graphics_Dwm",
+] }
+libmpv2 = "6.0.0"
+keyring = { version = "3", features = ["windows-native"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+keyring = { version = "3", features = ["apple-native"] }
+
+[target.'cfg(target_os = "android")'.dependencies]
+jni = "0.21"
+libc = "0.2"
+
+[features]
+default = ["tauri"]
+tauri = ["dep:tauri"]
+devtools = ["tauri?/devtools"]
+
+[profile.dev]
+opt-level = 0
+debug = 1
+codegen-units = 256
+incremental = true
+
+[profile.dev.package."*"]
+opt-level = 2
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = true
+overflow-checks = false

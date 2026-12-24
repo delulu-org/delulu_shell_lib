@@ -1,0 +1,20 @@
+[target.x86_64-pc-windows-msvc]
+linker = "C:\\Program Files\\LLVM\\bin\\lld-link.exe"
+
+[env]
+VSINSTALLDIR = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\"
+VCINSTALLDIR = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\"
+CC = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe"
+CXX = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.44.35207\\bin\\Hostx64\\x64\\cl.exe"
+INCLUDE = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.44.35207\\include;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\ucrt;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\shared;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\um;C:\\Program Files (x86)\\Windows Kits\\10\\include\\10.0.26100.0\\winrt"
+LIB = "C:\\Program Files\\Microsoft Visual Studio\\2022\\Community\\VC\\Tools\\MSVC\\14.44.35207\\lib\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\ucrt\\x64;C:\\Program Files (x86)\\Windows Kits\\10\\lib\\10.0.26100.0\\um\\x64"
+
+[build]
+rustflags = [
+    "--remap-path-prefix=d:/DeluluStream=delulu",
+    "--remap-path-prefix=d:\\DeluluStream=delulu",
+    "--remap-path-prefix=D:/DeluluStream=delulu",
+    "--remap-path-prefix=D:\\DeluluStream=delulu",
+    "--remap-path-prefix=C:/Users/Sparsho=~",
+    "--remap-path-prefix=C:\\Users\\Sparsho=~",
+]

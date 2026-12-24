@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-core-select-profile"
+description = "Enables the core_select_profile command without any pre-configured scope."
+commands.allow = ["core_select_profile"]
+
+[[permission]]
+identifier = "deny-core-select-profile"
+description = "Denies the core_select_profile command without any pre-configured scope."
+commands.deny = ["core_select_profile"]

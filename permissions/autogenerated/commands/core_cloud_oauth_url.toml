@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-core-cloud-oauth-url"
+description = "Enables the core_cloud_oauth_url command without any pre-configured scope."
+commands.allow = ["core_cloud_oauth_url"]
+
+[[permission]]
+identifier = "deny-core-cloud-oauth-url"
+description = "Denies the core_cloud_oauth_url command without any pre-configured scope."
+commands.deny = ["core_cloud_oauth_url"]

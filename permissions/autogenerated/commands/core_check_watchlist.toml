@@ -1,0 +1,13 @@
+# Automatically generated - DO NOT EDIT!
+
+"$schema" = "../../schemas/schema.json"
+
+[[permission]]
+identifier = "allow-core-check-watchlist"
+description = "Enables the core_check_watchlist command without any pre-configured scope."
+commands.allow = ["core_check_watchlist"]
+
+[[permission]]
+identifier = "deny-core-check-watchlist"
+description = "Denies the core_check_watchlist command without any pre-configured scope."
+commands.deny = ["core_check_watchlist"]
