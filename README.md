@@ -1,15 +1,15 @@
 # delulu_shell_lib
 
-Shared multiplatform Tauri v2 plugin, in-process `delulu_core` runtime, `libmpv` player engine, and TypeScript bindings for **Delulu**.
+Shared multiplatform Rust runtime, bridge, `libmpv` player engine, and TypeScript bindings for **Delulu** (Desktop & Mobile).
 
 ## Overview
 
-`delulu_shell_lib` bridges `delulu_core` with the frontend UI across Desktop and Mobile:
+`delulu_shell_lib` connects `delulu_core` with client apps across Desktop (Tauri) and Mobile (Android/iOS JNI):
 
-- **In-Process Runtime:** Embeds `delulu_core::runtime::Core` on a background Tokio task (`DesktopInProcessRunner` / `MobileInProcessRunner`) with OS credential storage (`OsKeyringStore`).
+- **In-Process Runtime:** Embeds `delulu_core::runtime::Core` on a background Tokio task (`DesktopInProcessRunner` / `MobileInProcessRunner`) with platform credential storage (`OsKeyringStore` / sandbox keystore).
 - **Player Engine:** Native `libmpv` integration with Direct3D 11 underlay, subtitles, shaders, and audio device control.
-- **IPC & Deep Links:** Tauri command bridge, WebSocket/HTTP client, Discord Rich Presence, and `delulu://` deep-link handling.
-- **TypeScript Bindings:** Typed `@delulu/shell` API under `bindings/`.
+- **Bridge & Integrations:** Typed HTTP/WS bridge to `delulu_core`, native JNI entrypoints for Android, Discord Rich Presence, and `delulu://` deep-link handling.
+- **TypeScript Bindings:** Shared `@delulu/shell` client API under `bindings/`.
 
 ## Windows Build Note
 

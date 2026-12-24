@@ -1,7 +1,7 @@
 [package]
 name = "delulu_shell_lib"
 version = "1.0.1"
-description = "Delulu Shell Library - Shared multiplatform runtime, bridge, and deep-link engine"
+description = "Shared multiplatform Rust runtime, bridge, player engine, and TypeScript bindings for Delulu (Desktop & Mobile)"
 edition = "2021"
 
 [lib]
