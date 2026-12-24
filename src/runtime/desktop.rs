@@ -212,23 +212,14 @@ impl DesktopInProcessRunner {
             .unwrap_or_else(default_data_dir);
 
         let token = Config::generate_secure_token();
-        let port: u16 = non_empty_env("DELULU_PORT")
-            .and_then(|raw| raw.parse().ok())
-            .unwrap_or(DEFAULT_PORT);
-
-        let bind = if port == 0 {
-            BindSpec::Ephemeral
-        } else {
-            BindSpec::Preferred {
-                port,
-                span: PORT_SCAN_SPAN,
-            }
-        };
 
         let os_store = Arc::new(keystore::OsKeyringStore::from_env());
 
         let config = Arc::new(Config {
-            bind,
+            bind: BindSpec::Preferred {
+                port: DEFAULT_PORT,
+                span: PORT_SCAN_SPAN,
+            },
             auth_token: Some(token.clone()),
             token_auto_generated: true,
             allowed_origins: Config::default_origins(),
@@ -243,7 +234,7 @@ impl DesktopInProcessRunner {
             local_addon_trust: LocalAddonTrust {
                 official_pubkey: non_empty_env("DELULU_OFFICIAL_PUBKEY"),
             },
-            endpoint: ServerEndpoint::new(None, port),
+            endpoint: ServerEndpoint::new(None, DEFAULT_PORT),
             supabase_url: non_empty_env("DELULU_SUPABASE_URL")
                 .or_else(|| non_empty_env("SUPABASE_URL"))
                 .map(|u| u.trim_end_matches('/').to_string())
