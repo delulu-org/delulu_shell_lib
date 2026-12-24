@@ -113,7 +113,7 @@ cargo build
 
 | Variable | Description |
 | --- | --- |
-| `DELULU_GATEWAY_URL` (fallback `CF_EDGE_GATEWAY`) | Base URL of the Delulu Edge Gateway. |
+| `DELULU_GATEWAY_URL` | Base URL of the Delulu Edge Gateway. |
 | `DELULU_HMAC_SECRET` | HMAC secret used to sign gateway requests. |
 
 Copy `.env.example` to `.env.local` and fill in your values; `.env` and `.env.local` are gitignored (only `.env.example` is tracked). Debug builds let runtime environment variables override the compiled gateway URL and HMAC secret; release builds use the compiled values.
