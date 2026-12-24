@@ -120,12 +120,12 @@ Copy `.env.example` to `.env.local` and fill in your values; `.env` and `.env.lo
 
 ### Runtime configuration
 
+These are `delulu_shell_lib`'s own optional runtime overrides:
+
 | Variable | Scope | Description |
 | --- | --- | --- |
 | `DELULU_PORT` | Desktop runtime | Preferred core port (default `27650`). `0` selects an ephemeral port. |
 | `DELULU_DATA_DIR` | Desktop runtime | Core data directory. Defaults to `%LOCALAPPDATA%\Delulu`, the OS local data dir for `com.Delulu.Delulu`, then `delulu_data`. |
-| `DELULU_SUPABASE_URL` / `SUPABASE_URL` | Desktop runtime | Supabase URL for cloud accounts; falls back to the compiled value. |
-| `DELULU_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` | Desktop runtime | Supabase anon key; falls back to the compiled value. |
 | `DELULU_KEYRING_SERVICE` | Desktop runtime | OS keyring service name (default `Delulu`; master key account is `master_key`). |
 | `DELULU_CACHE_DIR` | Runtime | Disk cache root override. Resolution order starts with the host-provided cache dir (Tauri `app_cache_dir()`), then this variable, then platform cache directories. |
 | `DELULU_MPV_ZIP_URL` | Windows build | Overrides the `libmpv` archive download URL. |
@@ -185,7 +185,7 @@ Command coverage over JNI is intentionally narrower than the Tauri handler: it i
 - **Session storage** — `RuntimeSessionStore` is an async `RwLock<Option<CoreSession>>` with a `Notify`; readers can `get()` or `wait_session(timeout)` (50 ms polling loop).
 - **Core serving** — Both runners spawn `core.serve(std::future::pending())`, so the core lives for the lifetime of the shell process.
 - **Desktop storage and trust** — `OsKeyringStore` stores a 32-byte hex master key under the `master_key` account (generated if missing) and per-credential entries in the OS keyring on Windows and macOS. Desktop capabilities are `HostCapabilities::ALL`, outbound `allow_private` is `false`, and local add-on verification is delegated to `delulu_core` (this crate does not compile or pin a verification key).
-- **Mobile storage and limits** — `MobileInProcessRunner` sets `HostCapabilities::HTTP_ADDONS_ONLY` (`local_addons: false`), uses a 32-byte `.master_key` file and a plain `.credentials.json` file inside the app sandbox directory, and sets outbound `allow_private: true` for local-network HTTP add-ons. Supabase values come from compiled values only.
+- **Mobile storage and limits** — `MobileInProcessRunner` sets `HostCapabilities::HTTP_ADDONS_ONLY` (`local_addons: false`), uses a 32-byte `.master_key` file and a plain `.credentials.json` file inside the app sandbox directory, and sets outbound `allow_private: true` for local-network HTTP add-ons.
 - **Player coverage** — `MpvEngine` is compiled only on Windows. Every other target gets `NoopPlayerEngine`, which accepts player commands but does not decode, render, or emit events. `delulu_shell_lib` ships no macOS, Linux, iOS, or Android player engine, and the Android JNI subset exposes no `player_*` commands.
 
 ## Security Notes
