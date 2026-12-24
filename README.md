@@ -13,7 +13,7 @@ Shared multiplatform Tauri v2 plugin, in-process `delulu_core` runtime, `libmpv`
 
 ## Windows Build Note
 
-`libmpv-2.dll` (>100 MB) is excluded from Git. Place `libmpv-2.dll` (and `mpv.lib`) in `mpv-x64/` before building on Windows.
+`libmpv-2.dll` (>100 MB) is excluded from Git and automatically downloaded from the `v1.0.1` release asset into `mpv-x64/` during `cargo build` if missing.
 
 ## License
 

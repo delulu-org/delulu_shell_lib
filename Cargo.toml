@@ -1,6 +1,6 @@
 [package]
 name = "delulu_shell_lib"
-version = "1.0.0"
+version = "1.0.1"
 description = "Delulu Shell Library - Shared multiplatform runtime, bridge, and deep-link engine"
 edition = "2021"
 
