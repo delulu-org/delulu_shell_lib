@@ -32,7 +32,7 @@ The crate is a Rust library (`staticlib`, `cdylib`, and `rlib`) consumed by `del
 | **Windows** | `DesktopInProcessRunner` (in-process core, OS keyring) | `MpvEngine` (`libmpv` + D3D11) | Discord IPC (named pipe) | `libmpv-2.dll` downloaded at build time; DWM fullscreen corner handling |
 | **macOS** | `DesktopInProcessRunner` (in-process core, OS keyring) | `NoopPlayerEngine` (stub, no playback) | Discord IPC (Unix socket) | — |
 | **Linux** | `DesktopInProcessRunner` spawned by `init()` | `NoopPlayerEngine` (stub, no playback) | Discord IPC (Unix socket) | OS keyring store is a stub here (the master key returns unsupported; credentials are no-ops) |
-| **Android** | `MobileInProcessRunner` + JNI (`mobile_jni.rs`) | `NoopPlayerEngine` (stub, no playback) | Host-provided transport (`register_mobile_transport`) | `local_addons: false`; sandbox `.master_key` + `.credentials.json`; `allow_private: true`; no pubkey override passed |
+| **Android** | `MobileInProcessRunner` + JNI (`mobile_jni.rs`) | `NoopPlayerEngine` (stub, no playback) | Host-provided transport (`register_mobile_transport`) | `local_addons: false`; sandbox `.master_key` + `.credentials.json`; `allow_private: true` |
 | **iOS** | `MobileInProcessRunner` runtime code (`cfg(android, ios)`) | `NoopPlayerEngine` (stub, no playback) | Host-provided transport | No iOS host bindings are included in this crate |
 
 Only Windows has a real playback engine in this crate. On every other target, `create_player_engine()` returns `NoopPlayerEngine`, which accepts player commands without decoding, rendering, or emitting player events. Hosts on those platforms must supply their own `PlayerEngine` implementation if they want playback.
@@ -124,7 +124,6 @@ Copy `.env.example` to `.env.local` and fill in your values; `.env` and `.env.lo
 | --- | --- | --- |
 | `DELULU_PORT` | Desktop runtime | Preferred core port (default `27650`). `0` selects an ephemeral port. |
 | `DELULU_DATA_DIR` | Desktop runtime | Core data directory. Defaults to `%LOCALAPPDATA%\Delulu`, the OS local data dir for `com.Delulu.Delulu`, then `delulu_data`. |
-| `DELULU_OFFICIAL_PUBKEY` | Desktop runtime | Optional Ed25519 public-key override forwarded to `delulu_core`'s `LocalAddonTrust`. Read from the process environment by the desktop runner (not compiled in by this crate); `delulu_core` only honors it in debug builds, while release builds verify against `delulu_core`'s compile-time pinned key. |
 | `DELULU_SUPABASE_URL` / `SUPABASE_URL` | Desktop runtime | Supabase URL for cloud accounts; falls back to the compiled value. |
 | `DELULU_SUPABASE_ANON_KEY` / `SUPABASE_ANON_KEY` | Desktop runtime | Supabase anon key; falls back to the compiled value. |
 | `DELULU_KEYRING_SERVICE` | Desktop runtime | OS keyring service name (default `Delulu`; master key account is `master_key`). |
@@ -185,8 +184,8 @@ Command coverage over JNI is intentionally narrower than the Tauri handler: it i
 
 - **Session storage** — `RuntimeSessionStore` is an async `RwLock<Option<CoreSession>>` with a `Notify`; readers can `get()` or `wait_session(timeout)` (50 ms polling loop).
 - **Core serving** — Both runners spawn `core.serve(std::future::pending())`, so the core lives for the lifetime of the shell process.
-- **Desktop storage and trust** — `OsKeyringStore` stores a 32-byte hex master key under the `master_key` account (generated if missing) and per-credential entries in the OS keyring on Windows and macOS. Desktop capabilities are `HostCapabilities::ALL`, outbound `allow_private` is `false`, and the desktop runner passes `DELULU_OFFICIAL_PUBKEY` as `LocalAddonTrust::official_pubkey`. `delulu_shell_lib` does not verify local add-on manifests itself: `delulu_core` handles verification, honoring that override only in debug builds and using its compile-time pinned key in release builds.
-- **Mobile storage and limits** — `MobileInProcessRunner` sets `HostCapabilities::HTTP_ADDONS_ONLY` (`local_addons: false`), uses a 32-byte `.master_key` file and a plain `.credentials.json` file inside the app sandbox directory, leaves `official_pubkey` unset, and sets outbound `allow_private: true` for local-network HTTP add-ons. Supabase values come from compiled values only.
+- **Desktop storage and trust** — `OsKeyringStore` stores a 32-byte hex master key under the `master_key` account (generated if missing) and per-credential entries in the OS keyring on Windows and macOS. Desktop capabilities are `HostCapabilities::ALL`, outbound `allow_private` is `false`, and local add-on verification is delegated to `delulu_core` (this crate does not compile or pin a verification key).
+- **Mobile storage and limits** — `MobileInProcessRunner` sets `HostCapabilities::HTTP_ADDONS_ONLY` (`local_addons: false`), uses a 32-byte `.master_key` file and a plain `.credentials.json` file inside the app sandbox directory, and sets outbound `allow_private: true` for local-network HTTP add-ons. Supabase values come from compiled values only.
 - **Player coverage** — `MpvEngine` is compiled only on Windows. Every other target gets `NoopPlayerEngine`, which accepts player commands but does not decode, render, or emit events. `delulu_shell_lib` ships no macOS, Linux, iOS, or Android player engine, and the Android JNI subset exposes no `player_*` commands.
 
 ## Security Notes
@@ -196,7 +195,7 @@ Command coverage over JNI is intentionally narrower than the Tauri handler: it i
 - Gateway requests carry a timestamp and HMAC-SHA256 signature; the gateway URL and secret are compiled into release builds.
 - Desktop secrets use the OS keyring where supported. The mobile sandbox keystore is file-based (`delulu_core`'s API-key vault still encrypts stored keys on top of that master key); rely on the app sandbox for at-rest protection on mobile.
 - Deep-link callback buffers hold auth codes in memory for at most 10 minutes and are drained once.
-- Local add-on trust is enforced by `delulu_core`, not by this crate. The desktop runner forwards an optional `DELULU_OFFICIAL_PUBKEY` override that `delulu_core` honors only in debug builds; release builds verify against the core's compile-time pinned key. The mobile runner passes no override and disables local add-ons through capabilities.
+- Local add-on trust is enforced by `delulu_core`, not by this crate. `delulu_shell_lib` does not verify manifests or embed a pinned verification key, and the mobile runner disables local add-ons through capabilities.
 - `permissions/` contains Tauri v2 permission manifests (`default.toml`, per-command allow/deny files, and the schema). The autogenerated set is partial and still includes two entries (`get_hero_meta`, `get_trailer_video`) that are not registered commands; regenerate it if you rely on plugin permission ACLs.
 
 ## Testing
