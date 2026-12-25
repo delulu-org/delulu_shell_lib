@@ -26,7 +26,7 @@ pub fn profile_url(path: &str, size: &str) -> String {
 
 fn gateway_url() -> String {
     #[cfg(debug_assertions)]
-    if let Ok(val) = env::var("DELULU_GATEWAY_URL").or_else(|_| env::var("CF_EDGE_GATEWAY")) {
+    if let Ok(val) = env::var("DELULU_GATEWAY_URL") {
         if !val.is_empty() {
             return val.trim_end_matches('/').to_string();
         }
