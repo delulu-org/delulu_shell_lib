@@ -30,7 +30,13 @@ jobs:
           Remove-Item "mpv-x64.zip" -Force
 
       - name: Check library
+        env:
+          DELULU_GATEWAY_URL: https://example.invalid
+          DELULU_HMAC_SECRET: test_hmac_secret
         run: cargo check
 
       - name: Run unit tests
+        env:
+          DELULU_GATEWAY_URL: https://example.invalid
+          DELULU_HMAC_SECRET: test_hmac_secret
         run: cargo test --lib
