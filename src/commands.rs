@@ -25,6 +25,19 @@ pub async fn take_pending_auth_callback() -> Result<Option<deeplink::AuthCallbac
 }
 
 #[tauri::command]
+pub async fn take_pending_addon_install() -> Result<Option<deeplink::AddonInstallEventData>, String> {
+    Ok(deeplink::take_pending_addon_install())
+}
+
+static HEALTH_CLIENT: std::sync::LazyLock<reqwest::Client> = std::sync::LazyLock::new(|| {
+    reqwest::Client::builder()
+        .no_proxy()
+        .timeout(std::time::Duration::from_millis(800))
+        .build()
+        .unwrap_or_default()
+});
+
+#[tauri::command]
 pub async fn get_core_session(
     store: State<'_, RuntimeSessionStore>,
 ) -> Result<serde_json::Value, String> {
@@ -35,13 +48,8 @@ pub async fn get_core_session(
 
     match session {
         Some(s) => {
-            let client = reqwest::Client::builder()
-                .no_proxy()
-                .timeout(std::time::Duration::from_millis(800))
-                .build()
-                .unwrap_or_default();
             let health_url = format!("{}/api/v1/health", s.http_url);
-            let is_online = client
+            let is_online = HEALTH_CLIENT
                 .get(&health_url)
                 .send()
                 .await
@@ -50,7 +58,7 @@ pub async fn get_core_session(
 
             Ok(serde_json::json!({
                 "port": s.port,
-                "token": s.token,
+                "token": null,
                 "api_version": s.api_version,
                 "mode": s.mode,
                 "http_url": s.http_url,
@@ -62,13 +70,8 @@ pub async fn get_core_session(
         None => {
             let default_port = crate::runtime::DEFAULT_CORE_PORT;
             let default_url = format!("http://127.0.0.1:{}", default_port);
-            let client = reqwest::Client::builder()
-                .no_proxy()
-                .timeout(std::time::Duration::from_millis(800))
-                .build()
-                .unwrap_or_default();
             let health_url = format!("{}/api/v1/health", default_url);
-            let is_online = client
+            let is_online = HEALTH_CLIENT
                 .get(&health_url)
                 .send()
                 .await

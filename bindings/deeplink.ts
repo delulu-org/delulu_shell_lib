@@ -4,9 +4,14 @@
 // ============================================================================
 
 import { callPlugin, listenEvent, type UnlistenFn } from './ipc';
-import type { DeepLinkAuthEventPayload, DeepLinkPayload } from './types';
+import type {
+    DeepLinkAddonInstallEventPayload,
+    DeepLinkAuthEventPayload,
+    DeepLinkPayload,
+} from './types';
 
 export const DEEP_LINK_AUTH_EVENT = 'delulu://auth/callback';
+export const DEEP_LINK_ADDON_INSTALL_EVENT = 'delulu://addon/install';
 
 export const deeplinkApi = {
     /**
@@ -40,4 +45,13 @@ export const deeplinkApi = {
      */
     takePendingAuthCallback: (): Promise<DeepLinkAuthEventPayload | null> =>
         callPlugin<DeepLinkAuthEventPayload | null>('take_pending_auth_callback'),
+
+    onAddonInstall: (handler: (payload: DeepLinkAddonInstallEventPayload) => void): Promise<UnlistenFn> => {
+        return listenEvent<DeepLinkAddonInstallEventPayload>(DEEP_LINK_ADDON_INSTALL_EVENT, (payload) => {
+            handler(payload);
+        });
+    },
+
+    takePendingAddonInstall: (): Promise<DeepLinkAddonInstallEventPayload | null> =>
+        callPlugin<DeepLinkAddonInstallEventPayload | null>('take_pending_addon_install'),
 };

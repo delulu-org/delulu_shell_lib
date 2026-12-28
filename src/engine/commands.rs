@@ -1,6 +1,32 @@
 use super::models::{BrowseFeed, DetailsPayload, EpisodeItem, HomeFeed, MediaCard, PersonPayload, PlayerMetaPayload, SearchResult};
 use super::{disk_cache, layouts, search, tmdb};
 
+#[derive(serde::Deserialize)]
+pub struct TrailerKeyQuery {
+    pub media_type: String,
+    pub tmdb_id: u64,
+}
+
+#[derive(serde::Serialize)]
+pub struct TrailerKeyResult {
+    pub media_type: String,
+    pub tmdb_id: u64,
+    pub video_id: Option<String>,
+}
+
+#[tauri::command]
+pub async fn get_trailer_keys(items: Vec<TrailerKeyQuery>) -> Result<Vec<TrailerKeyResult>, String> {
+    let futs = items.into_iter().take(5).map(|item| async move {
+        let video_id = tmdb::fetch_trailer_key(&item.media_type, item.tmdb_id).await;
+        TrailerKeyResult {
+            media_type: item.media_type,
+            tmdb_id: item.tmdb_id,
+            video_id,
+        }
+    });
+    Ok(futures_util::future::join_all(futs).await)
+}
+
 #[tauri::command]
 pub async fn get_home_feed() -> Result<HomeFeed, String> {
     layouts::home::get_home_feed().await

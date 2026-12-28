@@ -13,6 +13,9 @@ fn main() {
         .unwrap_or_default();
     println!("cargo:rustc-env=DELULU_HMAC_SECRET={}", hmac_sec);
 
+    let search_key = std::env::var("DELULU_SEARCH_KEY").unwrap_or_default();
+    println!("cargo:rustc-env=DELULU_SEARCH_KEY={}", search_key.trim());
+
     #[cfg(target_os = "windows")]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
         let manifest_dir = std::env::var("CARGO_MANIFEST_DIR").unwrap();

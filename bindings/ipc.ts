@@ -127,7 +127,7 @@ export async function callPlugin<T>(cmd: string, args: Record<string, unknown> =
                           ? fallbackErr.message
                           : String(fallbackErr);
                 maybeNotifyProfileSessionExpired(fallbackStr);
-                throw err instanceof Error ? err : new Error(errStr);
+                throw fallbackErr instanceof Error ? fallbackErr : new Error(fallbackStr);
             }
         }
         maybeNotifyProfileSessionExpired(errStr);

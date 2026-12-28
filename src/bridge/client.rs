@@ -76,6 +76,58 @@ impl CoreBridge {
         Ok(req)
     }
 
+    fn map_send_error(e: reqwest::Error) -> String {
+        if e.is_connect() {
+            "Failed to communicate with Delulu Core: connection refused or core process is not running".to_string()
+        } else if e.is_timeout() {
+            "Request to Delulu Core timed out".to_string()
+        } else {
+            format!("Failed to send request to core: {}", scrub_internal_url(&e.to_string()))
+        }
+    }
+
+    async fn extract_core_error(&self, resp: reqwest::Response) -> String {
+        let status = resp.status();
+        let text = resp.text().await.unwrap_or_default();
+        if let Ok(body) = serde_json::from_str::<Value>(&text) {
+            let (code, msg) = if let Some(err_obj) = body.get("error").and_then(|v| v.as_object()) {
+                (
+                    err_obj.get("code").and_then(|v| v.as_str()).unwrap_or(""),
+                    err_obj.get("message").and_then(|v| v.as_str()).unwrap_or(""),
+                )
+            } else if let Some(err_str) = body.get("error").and_then(|v| v.as_str()) {
+                (
+                    body.get("code").and_then(|v| v.as_str()).unwrap_or(""),
+                    err_str,
+                )
+            } else if let Some(msg_str) = body.get("message").and_then(|v| v.as_str()) {
+                (
+                    body.get("code").and_then(|v| v.as_str()).unwrap_or(""),
+                    msg_str,
+                )
+            } else {
+                ("", "")
+            };
+
+            if code == "invalid_profile_session" || code == "no_profile_session" {
+                self.set_profile_token(None).await;
+                if !msg.is_empty() {
+                    return format!("{code}: {msg}");
+                }
+            }
+            if !code.is_empty() || !msg.is_empty() {
+                eprintln!("[shell:bridge] Core error HTTP {} (code={}): {}", status, code, msg);
+            }
+            if !msg.is_empty() {
+                return msg.to_string();
+            }
+            if !code.is_empty() {
+                return code.to_string();
+            }
+        }
+        format!("Request failed with HTTP status {}", status)
+    }
+
     async fn execute_json(&self, req: RequestBuilder) -> Result<Value, String> {
         let cloned_req = req.try_clone();
         let resp = match req.send().await {
@@ -90,55 +142,15 @@ impl CoreBridge {
             }
             Err(e) => Err(e),
         }
-        .map_err(|e| {
-            if e.is_connect() {
-                "Failed to communicate with Delulu Core: connection refused or core process is not running".to_string()
-            } else if e.is_timeout() {
-                "Request to Delulu Core timed out".to_string()
-            } else {
-                format!("Failed to send request to core: {}", scrub_internal_url(&e.to_string()))
-            }
-        })?;
+        .map_err(Self::map_send_error)?;
 
-        let status = resp.status();
-        let body: Value = resp
-            .json()
-            .await
-            .map_err(|e| format!("Failed to parse JSON response from core: {}", scrub_internal_url(&e.to_string())))?;
-
-        if !status.is_success() {
-            let (code, msg) = if let Some(err_obj) = body.get("error").and_then(|v| v.as_object()) {
-                let c = err_obj.get("code").and_then(|v| v.as_str()).unwrap_or("");
-                let m = err_obj.get("message").and_then(|v| v.as_str()).unwrap_or("");
-                (c.to_string(), m.to_string())
-            } else if let Some(err_str) = body.get("error").and_then(|v| v.as_str()) {
-                (body.get("code").and_then(|v| v.as_str()).unwrap_or("").to_string(), err_str.to_string())
-            } else if let Some(msg_str) = body.get("message").and_then(|v| v.as_str()) {
-                (body.get("code").and_then(|v| v.as_str()).unwrap_or("").to_string(), msg_str.to_string())
-            } else {
-                ("".to_string(), "".to_string())
-            };
-
-            if code == "invalid_profile_session" || code == "no_profile_session" {
-                self.set_profile_token(None).await;
-            }
-
-            if !code.is_empty() || !msg.is_empty() {
-                eprintln!("[shell:bridge] Core error HTTP {} (code={}): {}", status, code, msg);
-            }
-
-            let err_text = if !msg.is_empty() {
-                msg
-            } else if !code.is_empty() {
-                code
-            } else {
-                format!("Request failed with HTTP status {}", status)
-            };
-
-            return Err(err_text);
+        if !resp.status().is_success() {
+            return Err(self.extract_core_error(resp).await);
         }
 
-        Ok(body)
+        resp.json()
+            .await
+            .map_err(|e| format!("Failed to parse JSON response from core: {}", scrub_internal_url(&e.to_string())))
     }
 
     // ── Account & Authentication ───────────────────────────────────────────────
@@ -191,13 +203,6 @@ impl CoreBridge {
         Ok(res)
     }
 
-
-    pub async fn delete_account(&self) -> Result<Value, String> {
-        let req = self.request(Method::DELETE, "/api/v1/account").await?;
-        let res = self.execute_json(req).await?;
-        self.set_profile_token(None).await;
-        Ok(res)
-    }
 
     pub async fn logout_account(&self) -> Result<Value, String> {
         let req = self.request(Method::POST, "/api/v1/auth/logout").await?;
@@ -485,20 +490,10 @@ impl CoreBridge {
         }
 
         let req = self.request(Method::GET, &path).await?;
-        let resp = req.send().await.map_err(|e| {
-            if e.is_connect() {
-                "Failed to communicate with Delulu Core: connection refused or core process is not running".to_string()
-            } else if e.is_timeout() {
-                "Request to Delulu Core timed out".to_string()
-            } else {
-                format!("Failed to send request to core: {}", scrub_internal_url(&e.to_string()))
-            }
-        })?;
+        let resp = req.send().await.map_err(Self::map_send_error)?;
 
-        let status = resp.status();
-        if !status.is_success() {
-            let err_text = resp.text().await.unwrap_or_default();
-            return Err(format!("Core error (HTTP {}): {}", status, scrub_internal_url(&err_text)));
+        if !resp.status().is_success() {
+            return Err(self.extract_core_error(resp).await);
         }
 
         let mut streams = Vec::new();
@@ -649,20 +644,10 @@ impl CoreBridge {
         }
 
         let req = self.request(Method::GET, &path).await?;
-        let resp = req.send().await.map_err(|e| {
-            if e.is_connect() {
-                "Failed to communicate with Delulu Core: connection refused or core process is not running".to_string()
-            } else if e.is_timeout() {
-                "Request to Delulu Core timed out".to_string()
-            } else {
-                format!("Failed to send request to core: {}", scrub_internal_url(&e.to_string()))
-            }
-        })?;
+        let resp = req.send().await.map_err(Self::map_send_error)?;
 
-        let status = resp.status();
-        if !status.is_success() {
-            let err_text = resp.text().await.unwrap_or_default();
-            return Err(format!("Core error (HTTP {}): {}", status, scrub_internal_url(&err_text)));
+        if !resp.status().is_success() {
+            return Err(self.extract_core_error(resp).await);
         }
 
         let mut subtitles = Vec::new();
@@ -775,16 +760,17 @@ impl CoreBridge {
             path = format!("{}?s={}&e={}", path, s, e);
         }
         let req = self.request(Method::GET, &path).await?;
-        let resp = req.send().await.map_err(|e| format!("Failed to send request to core: {e}"))?;
+        let resp = req.send().await.map_err(Self::map_send_error)?;
         if resp.status() == reqwest::StatusCode::NOT_FOUND {
             return Ok(None);
         }
         if !resp.status().is_success() {
-            let status = resp.status();
-            let body = resp.text().await.unwrap_or_default();
-            return Err(format!("Core API error ({status}): {body}"));
+            return Err(self.extract_core_error(resp).await);
         }
-        let val: Value = resp.json().await.map_err(|e| format!("Invalid JSON: {e}"))?;
+        let val: Value = resp
+            .json()
+            .await
+            .map_err(|e| format!("Failed to parse JSON response from core: {}", scrub_internal_url(&e.to_string())))?;
         Ok(val.get("item").cloned())
     }
 
@@ -811,11 +797,42 @@ impl CoreBridge {
 
     // ── Catalog (/api/v1/catalog) ─────────────────────────────────────────────
 
-    pub async fn get_catalog(&self, addon_type: Option<&str>) -> Result<Value, String> {
-        let path = match addon_type {
-            Some(t) => format!("/api/v1/catalog/{}", t),
-            None => "/api/v1/catalog".to_string(),
-        };
+    fn build_addon_query_path(
+        base: &str,
+        addon_type: Option<&str>,
+        q: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> String {
+        let mut ser = url::form_urlencoded::Serializer::new(String::new());
+        if let Some(t) = addon_type.filter(|s| !s.trim().is_empty()) {
+            ser.append_pair("type", t.trim());
+        }
+        if let Some(query) = q.map(str::trim).filter(|s| !s.is_empty()) {
+            ser.append_pair("q", query);
+        }
+        if let Some(l) = limit {
+            ser.append_pair("limit", &l.to_string());
+        }
+        if let Some(o) = offset {
+            ser.append_pair("offset", &o.to_string());
+        }
+        let qs = ser.finish();
+        if qs.is_empty() {
+            base.to_string()
+        } else {
+            format!("{base}?{qs}")
+        }
+    }
+
+    pub async fn get_catalog(
+        &self,
+        addon_type: Option<&str>,
+        q: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<Value, String> {
+        let path = Self::build_addon_query_path("/api/v1/catalog", addon_type, q, limit, offset);
         let req = self.request(Method::GET, &path).await?;
         self.execute_json(req).await
     }
@@ -844,11 +861,14 @@ impl CoreBridge {
 
     // ── Addons (/api/v1/addons) ────────────────────────────────────────────────
 
-    pub async fn list_installed_addons(&self, addon_type: Option<&str>) -> Result<Value, String> {
-        let path = match addon_type {
-            Some(t) => format!("/api/v1/addons?type={}", t),
-            None => "/api/v1/addons".to_string(),
-        };
+    pub async fn list_installed_addons(
+        &self,
+        addon_type: Option<&str>,
+        q: Option<&str>,
+        limit: Option<u32>,
+        offset: Option<u32>,
+    ) -> Result<Value, String> {
+        let path = Self::build_addon_query_path("/api/v1/addons", addon_type, q, limit, offset);
         let req = self.request(Method::GET, &path).await?;
         self.execute_json(req).await
     }
@@ -863,6 +883,62 @@ impl CoreBridge {
     pub async fn custom_install_addon(&self, manifest_url: &str, force: Option<bool>) -> Result<Value, String> {
         let req = self.request(Method::POST, "/api/v1/addons/custom-install").await?
             .json(&json!({ "manifest_url": manifest_url, "force": force.unwrap_or(false) }));
+        self.execute_json(req).await
+    }
+
+    pub async fn update_addon_state_by_uid(&self, uid: &str, is_enabled: bool) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}", uid);
+        let req = self.request(Method::PATCH, &path).await?
+            .json(&json!({ "is_enabled": is_enabled }));
+        self.execute_json(req).await
+    }
+
+    pub async fn uninstall_addon_by_uid(&self, uid: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}", uid);
+        let req = self.request(Method::DELETE, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn get_addon_health_by_uid(&self, uid: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/health", uid);
+        let req = self.request(Method::GET, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn set_addon_api_key_by_uid(&self, uid: &str, api_key: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/api-key", uid);
+        let req = self.request(Method::PUT, &path).await?
+            .json(&json!({ "api_key": api_key }));
+        self.execute_json(req).await
+    }
+
+    pub async fn delete_addon_api_key_by_uid(&self, uid: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/api-key", uid);
+        let req = self.request(Method::DELETE, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn verify_addon_api_key_by_uid(&self, uid: &str, api_key: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/api-key/verify", uid);
+        let req = self.request(Method::POST, &path).await?
+            .json(&json!({ "api_key": api_key }));
+        self.execute_json(req).await
+    }
+
+    pub async fn check_addon_updates(&self) -> Result<Value, String> {
+        let req = self.request(Method::POST, "/api/v1/addons/check-updates").await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn check_addon_update_by_uid(&self, uid: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/check-update", uid);
+        let req = self.request(Method::POST, &path).await?;
+        self.execute_json(req).await
+    }
+
+    pub async fn update_addon_by_uid(&self, uid: &str) -> Result<Value, String> {
+        let path = format!("/api/v1/addons/item/{}/update", uid);
+        let req = self.request(Method::POST, &path).await?;
         self.execute_json(req).await
     }
 
@@ -969,15 +1045,15 @@ impl CoreBridge {
         self.execute_json(req).await
     }
 
-    pub async fn get_meta_trailers(&self, items: Vec<Value>) -> Result<Value, String> {
-        let req = self.request(Method::POST, "/api/v1/meta/trailers").await?
+    pub async fn get_meta_ratings(&self, items: Vec<Value>) -> Result<Value, String> {
+        let req = self.request(Method::POST, "/api/v1/meta/ratings").await?
             .json(&json!({ "items": items }));
         self.execute_json(req).await
     }
 
-    pub async fn get_meta_ratings(&self, items: Vec<Value>) -> Result<Value, String> {
-        let req = self.request(Method::POST, "/api/v1/meta/ratings").await?
-            .json(&json!({ "items": items }));
+    pub async fn resolve_trailers(&self, video_ids: Vec<String>) -> Result<Value, String> {
+        let req = self.request(Method::POST, "/api/v1/trailer/resolve").await?
+            .json(&json!({ "video_ids": video_ids }));
         self.execute_json(req).await
     }
 

@@ -17,11 +17,6 @@ pub async fn account_create_local(bridge: State<'_, CoreBridge>, display_name: O
 }
 
 #[tauri::command]
-pub async fn account_delete(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
-    bridge.delete_account().await
-}
-
-#[tauri::command]
 pub async fn auth_logout(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
     bridge.logout_account().await
 }
@@ -250,8 +245,16 @@ pub async fn continue_watching_delete(
 // ── Catalog (/api/v1/catalog) ───────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn catalog_get(bridge: State<'_, CoreBridge>, addon_type: Option<String>) -> Result<Value, String> {
-    bridge.get_catalog(addon_type.as_deref()).await
+pub async fn catalog_get(
+    bridge: State<'_, CoreBridge>,
+    addon_type: Option<String>,
+    q: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Value, String> {
+    bridge
+        .get_catalog(addon_type.as_deref(), q.as_deref(), limit, offset)
+        .await
 }
 
 #[tauri::command]
@@ -277,8 +280,16 @@ pub async fn catalog_source_remove(bridge: State<'_, CoreBridge>, url: String) -
 // ── Addons (/api/v1/addons) ──────────────────────────────────────────────────
 
 #[tauri::command]
-pub async fn addons_list(bridge: State<'_, CoreBridge>, addon_type: Option<String>) -> Result<Value, String> {
-    bridge.list_installed_addons(addon_type.as_deref()).await
+pub async fn addons_list(
+    bridge: State<'_, CoreBridge>,
+    addon_type: Option<String>,
+    q: Option<String>,
+    limit: Option<u32>,
+    offset: Option<u32>,
+) -> Result<Value, String> {
+    bridge
+        .list_installed_addons(addon_type.as_deref(), q.as_deref(), limit, offset)
+        .await
 }
 
 #[tauri::command]
@@ -319,6 +330,51 @@ pub async fn addons_delete_api_key(bridge: State<'_, CoreBridge>, addon_type: St
 #[tauri::command]
 pub async fn addons_verify_api_key(bridge: State<'_, CoreBridge>, addon_type: String, addon_id: String, api_key: String) -> Result<Value, String> {
     bridge.verify_addon_api_key(&addon_type, &addon_id, &api_key).await
+}
+
+#[tauri::command]
+pub async fn addons_update_state_by_uid(bridge: State<'_, CoreBridge>, uid: String, is_enabled: bool) -> Result<Value, String> {
+    bridge.update_addon_state_by_uid(&uid, is_enabled).await
+}
+
+#[tauri::command]
+pub async fn addons_uninstall_by_uid(bridge: State<'_, CoreBridge>, uid: String) -> Result<Value, String> {
+    bridge.uninstall_addon_by_uid(&uid).await
+}
+
+#[tauri::command]
+pub async fn addons_get_health_by_uid(bridge: State<'_, CoreBridge>, uid: String) -> Result<Value, String> {
+    bridge.get_addon_health_by_uid(&uid).await
+}
+
+#[tauri::command]
+pub async fn addons_set_api_key_by_uid(bridge: State<'_, CoreBridge>, uid: String, api_key: String) -> Result<Value, String> {
+    bridge.set_addon_api_key_by_uid(&uid, &api_key).await
+}
+
+#[tauri::command]
+pub async fn addons_delete_api_key_by_uid(bridge: State<'_, CoreBridge>, uid: String) -> Result<Value, String> {
+    bridge.delete_addon_api_key_by_uid(&uid).await
+}
+
+#[tauri::command]
+pub async fn addons_verify_api_key_by_uid(bridge: State<'_, CoreBridge>, uid: String, api_key: String) -> Result<Value, String> {
+    bridge.verify_addon_api_key_by_uid(&uid, &api_key).await
+}
+
+#[tauri::command]
+pub async fn addons_check_updates(bridge: State<'_, CoreBridge>) -> Result<Value, String> {
+    bridge.check_addon_updates().await
+}
+
+#[tauri::command]
+pub async fn addons_check_update_by_uid(bridge: State<'_, CoreBridge>, uid: String) -> Result<Value, String> {
+    bridge.check_addon_update_by_uid(&uid).await
+}
+
+#[tauri::command]
+pub async fn addons_update_by_uid(bridge: State<'_, CoreBridge>, uid: String) -> Result<Value, String> {
+    bridge.update_addon_by_uid(&uid).await
 }
 
 // ── Watchlist (/api/v1/watchlist) ────────────────────────────────────────────
@@ -457,15 +513,7 @@ pub async fn library_get_all_cards(
     })
 }
 
-// ── Meta Slices (/api/v1/meta/trailers, /api/v1/meta/ratings) ────────────────
-
-#[tauri::command]
-pub async fn meta_get_trailers(
-    bridge: State<'_, CoreBridge>,
-    items: Vec<Value>,
-) -> Result<Value, String> {
-    bridge.get_meta_trailers(items).await
-}
+// ── Meta Slices (/api/v1/meta/ratings) ──────────────────────────────────────
 
 #[tauri::command]
 pub async fn meta_get_ratings(
@@ -473,6 +521,14 @@ pub async fn meta_get_ratings(
     items: Vec<Value>,
 ) -> Result<Value, String> {
     bridge.get_meta_ratings(items).await
+}
+
+#[tauri::command]
+pub async fn trailer_resolve(
+    bridge: State<'_, CoreBridge>,
+    video_ids: Vec<String>,
+) -> Result<Value, String> {
+    bridge.resolve_trailers(video_ids).await
 }
 
 

@@ -42,11 +42,12 @@ async fn dispatch(rt: &MobileRuntime, cmd: &str, args: Value) -> Result<Value, S
             .map_err(|e| e.to_string()),
         "take_pending_auth_callback" => serde_json::to_value(deeplink::take_pending_auth())
             .map_err(|e| e.to_string()),
+        "take_pending_addon_install" => serde_json::to_value(deeplink::take_pending_addon_install())
+            .map_err(|e| e.to_string()),
 
         // Account & Cloud Auth
         "account_get" => b.get_account().await,
         "account_create_local" => b.create_local_account(opt_str_arg(&args, "display_name")).await,
-        "account_delete" => b.delete_account().await,
         "auth_logout" => b.logout_account().await,
         "auth_cloud_signup" => b.cloud_signup(str_arg(&args, "email")?, str_arg(&args, "password")?).await,
         "auth_cloud_login" => b.cloud_login(str_arg(&args, "email")?, str_arg(&args, "password")?).await,
@@ -91,6 +92,14 @@ async fn dispatch(rt: &MobileRuntime, cmd: &str, args: Value) -> Result<Value, S
             .await
         }
         "profiles_delete" => b.delete_profile(str_arg(&args, "profile_id")?, opt_str_arg(&args, "pin")).await,
+        "profiles_set_pin" => {
+            b.set_pin(
+                str_arg(&args, "profile_id")?,
+                opt_str_arg(&args, "pin"),
+                opt_str_arg(&args, "current_pin"),
+            )
+            .await
+        }
         "profiles_release" => b.release_profile(str_arg(&args, "profile_id")?).await,
 
         // Preferences & Playback / Library
@@ -99,6 +108,54 @@ async fn dispatch(rt: &MobileRuntime, cmd: &str, args: Value) -> Result<Value, S
         "continue_watching_get" => b.get_continue_watching().await,
         "watched_get_history" => b.get_watched_history().await,
         "meta_status_get" => b.get_meta_status(str_arg(&args, "media_type")?, str_arg(&args, "tmdb_id")?).await,
+
+        // Catalog & Addons (UID + Pagination + Updates)
+        "catalog_get" => {
+            let limit = args.get("limit").and_then(|v| v.as_u64()).map(|n| n as u32);
+            let offset = args.get("offset").and_then(|v| v.as_u64()).map(|n| n as u32);
+            b.get_catalog(
+                opt_str_arg(&args, "addon_type").as_deref(),
+                opt_str_arg(&args, "q").as_deref(),
+                limit,
+                offset,
+            )
+            .await
+        }
+        "catalog_refresh" => b.refresh_catalog().await,
+        "catalog_sources_list" => b.list_catalog_sources().await,
+        "catalog_source_add" => b.add_catalog_source(str_arg(&args, "url")?).await,
+        "catalog_source_remove" => b.remove_catalog_source(str_arg(&args, "url")?).await,
+        "addons_list" => {
+            let limit = args.get("limit").and_then(|v| v.as_u64()).map(|n| n as u32);
+            let offset = args.get("offset").and_then(|v| v.as_u64()).map(|n| n as u32);
+            b.list_installed_addons(
+                opt_str_arg(&args, "addon_type").as_deref(),
+                opt_str_arg(&args, "q").as_deref(),
+                limit,
+                offset,
+            )
+            .await
+        }
+        "addons_custom_install" => {
+            let force = args.get("force").and_then(|v| v.as_bool());
+            b.custom_install_addon(str_arg(&args, "manifest_url")?, force).await
+        }
+        "addons_update_state_by_uid" => {
+            let enabled = args.get("is_enabled").and_then(|v| v.as_bool()).ok_or("Missing is_enabled")?;
+            b.update_addon_state_by_uid(str_arg(&args, "uid")?, enabled).await
+        }
+        "addons_uninstall_by_uid" => b.uninstall_addon_by_uid(str_arg(&args, "uid")?).await,
+        "addons_get_health_by_uid" => b.get_addon_health_by_uid(str_arg(&args, "uid")?).await,
+        "addons_set_api_key_by_uid" => {
+            b.set_addon_api_key_by_uid(str_arg(&args, "uid")?, str_arg(&args, "api_key")?).await
+        }
+        "addons_delete_api_key_by_uid" => b.delete_addon_api_key_by_uid(str_arg(&args, "uid")?).await,
+        "addons_verify_api_key_by_uid" => {
+            b.verify_addon_api_key_by_uid(str_arg(&args, "uid")?, str_arg(&args, "api_key")?).await
+        }
+        "addons_check_updates" => b.check_addon_updates().await,
+        "addons_check_update_by_uid" => b.check_addon_update_by_uid(str_arg(&args, "uid")?).await,
+        "addons_update_by_uid" => b.update_addon_by_uid(str_arg(&args, "uid")?).await,
 
         // Engine feeds
         "get_home_feed" => serde_json::to_value(engine::layouts::home::get_home_feed().await?)

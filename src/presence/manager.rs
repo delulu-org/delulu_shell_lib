@@ -329,18 +329,20 @@ mod tests {
         assert!(io.transport.is_some());
         assert_eq!(frames_ref.lock().unwrap().len(), 1);
 
-        // Pause clears activity while keeping the open transport
+        // Pause updates activity to paused (no timestamps) while keeping the open transport
         snap.snapshot.is_playing = false;
         DiscordPresenceManager::evaluate(&snap, &mut io);
         assert!(io.transport.is_some());
         assert_eq!(frames_ref.lock().unwrap().len(), 2);
-        assert!(frames_ref.lock().unwrap()[1].contains("\"activity\":null"));
+        assert!(frames_ref.lock().unwrap()[1].contains("Delulu · Paused"));
+        assert!(!frames_ref.lock().unwrap()[1].contains("\"timestamps\""));
 
-        // Resume immediately re-pushes activity on the same transport
+        // Resume immediately re-pushes active playback with timestamps on the same transport
         snap.snapshot.is_playing = true;
         DiscordPresenceManager::evaluate(&snap, &mut io);
         assert_eq!(frames_ref.lock().unwrap().len(), 3);
         assert!(frames_ref.lock().unwrap()[2].contains("Severance"));
+        assert!(frames_ref.lock().unwrap()[2].contains("\"timestamps\""));
 
         let _unused = MockTransport {
             open: std::sync::atomic::AtomicBool::new(true),

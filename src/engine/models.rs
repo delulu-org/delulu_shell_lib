@@ -150,6 +150,15 @@ pub struct SeasonItem {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct VideoItem {
+    pub key: String,
+    pub name: String,
+    pub video_type: String,
+    pub official: bool,
+    pub published_at: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DetailsPayload {
     pub id: u64,
     pub title: String,
@@ -172,6 +181,8 @@ pub struct DetailsPayload {
     pub end_year: Option<String>,
     #[serde(default)]
     pub is_ongoing: Option<bool>,
+    #[serde(default)]
+    pub videos: Vec<VideoItem>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
@@ -247,6 +258,7 @@ impl DetailsPayload {
             original_language: None,
             end_year: None,
             is_ongoing: None,
+            videos: vec![],
         }
     }
 
@@ -262,6 +274,11 @@ impl DetailsPayload {
 
     pub fn with_original_language(mut self, original_language: Option<String>) -> Self {
         self.original_language = original_language;
+        self
+    }
+
+    pub fn with_videos(mut self, videos: Vec<VideoItem>) -> Self {
+        self.videos = videos;
         self
     }
 }

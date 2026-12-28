@@ -107,6 +107,10 @@ export const playerApi = {
     setAudioTrack: (id: number): Promise<void> =>
         callPlugin<void>('player_set_audio_track', { id }),
 
+    /** Select active video track by track ID (<= 0 restores auto) */
+    setVideoTrack: (id: number): Promise<void> =>
+        callPlugin<void>('player_set_video_track', { id }),
+
     /** Set playback speed multiplier (0.25x - 2.0x+) */
     setSpeed: (speed: number): Promise<void> =>
         callPlugin<void>('player_set_speed', { speed }),

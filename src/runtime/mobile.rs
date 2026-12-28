@@ -85,13 +85,7 @@ impl MobileInProcessRunner {
                     }
                 }
                 let mut k = [0u8; 32];
-                for (i, b) in k.iter_mut().enumerate() {
-                    let nanos = std::time::SystemTime::now()
-                        .duration_since(std::time::UNIX_EPOCH)
-                        .map(|d| d.as_nanos())
-                        .unwrap_or(0);
-                    *b = ((nanos >> ((i % 8) * 8)) ^ (i as u128 * 37)) as u8;
-                }
+                rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut k);
                 if let Some(parent) = self.path.parent() {
                     let _ = std::fs::create_dir_all(parent);
                 }
@@ -148,11 +142,12 @@ impl MobileInProcessRunner {
 
         let port = if self.config.port == 0 { DEFAULT_PORT } else { self.config.port };
         let token = self.config.auth_token.clone().unwrap_or_else(|| {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos())
-                .unwrap_or(123456789);
-            format!("delulu_mobile_{:032x}", nanos)
+            let mut bytes = [0u8; 16];
+            rand::RngCore::fill_bytes(&mut rand::thread_rng(), &mut bytes);
+            format!(
+                "delulu_mobile_{}",
+                bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()
+            )
         });
 
         let config = Arc::new(Config {

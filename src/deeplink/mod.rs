@@ -5,6 +5,7 @@ use url::Url;
 
 pub const DELULU_SCHEME: &str = "delulu";
 pub const DEEP_LINK_AUTH_EVENT: &str = "delulu://auth/callback";
+pub const DEEP_LINK_ADDON_INSTALL_EVENT: &str = "delulu://addon/install";
 
 /// How long a buffered auth callback stays valid before it is dropped. Matches
 /// the core's PKCE attempt TTL (10 minutes), so a drained callback can never
@@ -87,6 +88,47 @@ pub fn take_pending_auth() -> Option<AuthCallbackEventData> {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+pub struct AddonInstallEventData {
+    pub raw_url: String,
+    pub manifest_url: String,
+}
+
+static PENDING_ADDON_INSTALL: OnceLock<Mutex<VecDeque<(u128, AddonInstallEventData)>>> = OnceLock::new();
+
+fn pending_addon_slot() -> &'static Mutex<VecDeque<(u128, AddonInstallEventData)>> {
+    PENDING_ADDON_INSTALL.get_or_init(|| Mutex::new(VecDeque::new()))
+}
+
+fn buffer_addon_install(event: AddonInstallEventData) {
+    let now = now_ms();
+    let mut deque = pending_addon_slot().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    while let Some((at_ms, _)) = deque.front() {
+        if now.saturating_sub(*at_ms) > PENDING_AUTH_TTL_MS {
+            deque.pop_front();
+        } else {
+            break;
+        }
+    }
+    deque.push_back((now, event));
+    while deque.len() > PENDING_AUTH_MAX {
+        deque.pop_front();
+    }
+}
+
+pub fn take_pending_addon_install() -> Option<AddonInstallEventData> {
+    let now = now_ms();
+    let mut deque = pending_addon_slot().lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    while let Some((at_ms, _)) = deque.front() {
+        if now.saturating_sub(*at_ms) > PENDING_AUTH_TTL_MS {
+            deque.pop_front();
+        } else {
+            break;
+        }
+    }
+    deque.pop_front().map(|(_, event)| event)
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", content = "payload")]
 pub enum DeepLinkPayload {
     AuthCallback {
@@ -95,8 +137,12 @@ pub enum DeepLinkPayload {
         state: Option<String>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         token_hash: Option<String>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
+        #[serde(default, rename = "type", skip_serializing_if = "Option::is_none")]
         auth_type: Option<String>,
+    },
+    AddonInstall {
+        raw_url: String,
+        manifest_url: String,
     },
     Unknown {
         raw_url: String,
@@ -166,6 +212,21 @@ impl DeepLinkPayload {
             };
         }
 
+        if route == "addon/install" {
+            let manifest_url = parsed
+                .query_pairs()
+                .find(|(k, _)| k == "url" || k == "manifest_url")
+                .map(|(_, v)| v.trim().to_string())
+                .filter(|v| v.starts_with("https://") || v.starts_with("http://"));
+
+            if let Some(manifest_url) = manifest_url {
+                return Self::AddonInstall {
+                    raw_url: raw.to_string(),
+                    manifest_url,
+                };
+            }
+        }
+
         Self::Unknown { raw_url: raw.to_string() }
     }
 }
@@ -204,6 +265,18 @@ pub fn ingest_incoming_url(
         if let Some(sink) = events {
             sink.emit(
                 DEEP_LINK_AUTH_EVENT,
+                serde_json::to_value(&event).unwrap_or_default(),
+            );
+        }
+    } else if let DeepLinkPayload::AddonInstall { ref raw_url, ref manifest_url } = payload {
+        let event = AddonInstallEventData {
+            raw_url: raw_url.clone(),
+            manifest_url: manifest_url.clone(),
+        };
+        buffer_addon_install(event.clone());
+        if let Some(sink) = events {
+            sink.emit(
+                DEEP_LINK_ADDON_INSTALL_EVENT,
                 serde_json::to_value(&event).unwrap_or_default(),
             );
         }
@@ -328,5 +401,30 @@ mod tests {
         let parsed = DeepLinkPayload::parse(url);
 
         assert_eq!(parsed, DeepLinkPayload::Unknown { raw_url: url.to_string() });
+
+        let catalog_url = "delulu://catalog/add?url=https://example.com/catalog.json";
+        assert_eq!(
+            DeepLinkPayload::parse(catalog_url),
+            DeepLinkPayload::Unknown { raw_url: catalog_url.to_string() }
+        );
+    }
+
+    #[test]
+    fn test_parses_addon_install_deep_link_and_buffers() {
+        let _guard = TEST_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        while take_pending_addon_install().is_some() {}
+
+        let url = "delulu://addon/install?url=https%3A%2F%2Fexample.com%2Fmanifest.json";
+        let parsed = ingest_incoming_url(url, None);
+        assert_eq!(
+            parsed,
+            DeepLinkPayload::AddonInstall {
+                raw_url: url.to_string(),
+                manifest_url: "https://example.com/manifest.json".to_string(),
+            }
+        );
+        let drained = take_pending_addon_install().expect("buffered addon install");
+        assert_eq!(drained.manifest_url, "https://example.com/manifest.json");
+        assert!(take_pending_addon_install().is_none());
     }
 }

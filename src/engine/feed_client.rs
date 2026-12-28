@@ -22,10 +22,16 @@ const RANDOM_REFRESH_COOLDOWN: Duration = Duration::from_secs(10);
 static LAST_RANDOM_REFRESH: LazyLock<Mutex<Option<Instant>>> = LazyLock::new(|| Mutex::new(None));
 
 async fn fetch_from_cdn_and_save(path: &str) -> Result<String, String> {
-    let resp = tmdb::request(path)
-        .send()
-        .await
-        .map_err(|e| format!("feed request failed for {path}: {e}"))?;
+    let resp = tmdb::request(path).send().await.map_err(|e| {
+        tracing::warn!("[FeedClient] Request failed for {path}: {e}");
+        if e.is_timeout() {
+            "Metadata service timed out — please try again.".to_string()
+        } else if e.is_connect() {
+            "Could not reach metadata service — check your internet connection.".to_string()
+        } else {
+            "Could not load metadata — check your internet connection.".to_string()
+        }
+    })?;
 
     let status = resp.status();
     let feed_date = resp
@@ -34,14 +40,15 @@ async fn fetch_from_cdn_and_save(path: &str) -> Result<String, String> {
         .and_then(|v| v.to_str().ok())
         .map(String::from);
 
-    let body = resp
-        .text()
-        .await
-        .map_err(|e| format!("feed read failed for {path}: {e}"))?;
+    let body = resp.text().await.map_err(|e| {
+        tracing::warn!("[FeedClient] Response read failed for {path}: {e}");
+        "Metadata service returned an unreadable response.".to_string()
+    })?;
 
     if !status.is_success() {
         let excerpt: String = body.chars().take(200).collect();
-        return Err(format!("feed {path} -> HTTP {}: {}", status.as_u16(), excerpt));
+        tracing::warn!("[FeedClient] HTTP {} for {path}: {excerpt}", status.as_u16());
+        return Err(format!("Metadata service returned HTTP {}.", status.as_u16()));
     }
 
     disk_cache::write_feed_disk(path, feed_date.as_deref(), &body).await;
@@ -51,15 +58,19 @@ async fn fetch_from_cdn_and_save(path: &str) -> Result<String, String> {
 async fn get_feed<T: DeserializeOwned>(path: &str) -> Result<T, String> {
     // 1. Check L1 Memory Cache (RAM: 0ms)
     if let Some(body) = disk_cache::get_memory(path) {
-        return serde_json::from_str(&body)
-            .map_err(|e| format!("L1 cache parse failed for {path}: {e}"));
+        return serde_json::from_str(&body).map_err(|e| {
+            tracing::warn!("[FeedClient] L1 cache parse failed for {path}: {e}");
+            "Metadata service returned an unreadable response.".to_string()
+        });
     }
 
     // 2. Check L2 Native Disk Cache (~1-3ms)
     if let Some(entry) = disk_cache::read_feed_disk(path).await {
         if entry.is_fresh() {
-            return serde_json::from_str(&entry.body)
-                .map_err(|e| format!("disk cache parse failed for {path}: {e}"));
+            return serde_json::from_str(&entry.body).map_err(|e| {
+                tracing::warn!("[FeedClient] Disk cache parse failed for {path}: {e}");
+                "Metadata service returned an unreadable response.".to_string()
+            });
         }
 
         // Stale-While-Revalidate (SWR):

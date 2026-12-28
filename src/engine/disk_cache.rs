@@ -320,10 +320,12 @@ pub async fn write_feed_disk(path: &str, feed_date: Option<&str>, body: &str) {
     write_cache_disk("feeds", path, feed_date, body).await;
 }
 
+const CACHE_CATEGORIES: &[&str] = &["feeds", "details", "episodes", "library_card", "person"];
+
 /// Housekeeping: prune old temporary files or stale entries older than 7 days
 pub async fn prune_stale_cache() {
     let root = get_cache_root();
-    for category in &["feeds", "details", "episodes", "library_card"] {
+    for category in CACHE_CATEGORIES {
         let dir = root.join(category);
         let mut entries = match tokio::fs::read_dir(&dir).await {
             Ok(e) => e,
@@ -362,7 +364,7 @@ pub async fn clear_all_cache() -> Result<(), String> {
         cache.clear();
     }
     let root = get_cache_root();
-    for category in &["feeds", "details", "episodes", "library_card"] {
+    for category in CACHE_CATEGORIES {
         let dir = root.join(category);
         if tokio::fs::try_exists(&dir).await.unwrap_or(false) {
             let _ = tokio::fs::remove_dir_all(&dir).await;

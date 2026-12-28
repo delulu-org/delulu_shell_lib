@@ -15,7 +15,7 @@ use crate::events::ShellEventSink;
 use crate::presence::DiscordPresenceManager;
 use super::traits::{
     AudioDevice, AudioTrackItem, Chapter, EmbeddedSubtitleTrack, PlaybackEndedPayload, PlaybackStatePayload, PlaybackTimePayload, PlayerConfig,
-    PlayerEngine, StreamMetadataPayload, VideoReadyPayload,
+    PlayerEngine, StreamMetadataPayload, VideoReadyPayload, VideoTrackItem,
 };
 
 fn emit_payload(events: &dyn ShellEventSink, event: &str, payload: impl serde::Serialize) {
@@ -54,6 +54,19 @@ fn clear_presence(presence: Option<&Arc<DiscordPresenceManager>>) {
     if let Some(p) = presence {
         p.on_playback_ended();
     }
+}
+
+fn parse_resolution_from_title(title: &str) -> (Option<u32>, Option<u32>) {
+    for token in title.split(|c: char| !c.is_ascii_alphanumeric() && c != 'x' && c != 'X') {
+        if let Some((w_str, h_str)) = token.split_once('x').or_else(|| token.split_once('X')) {
+            if let (Ok(w), Ok(h)) = (w_str.parse::<u32>(), h_str.parse::<u32>()) {
+                if w >= 64 && h >= 64 {
+                    return (Some(w), Some(h));
+                }
+            }
+        }
+    }
+    (None, None)
 }
 
 fn extract_mpv_metadata(mpv: &Mpv) -> StreamMetadataPayload {
@@ -236,10 +249,112 @@ fn extract_mpv_metadata(mpv: &Mpv) -> StreamMetadataPayload {
         });
     }
 
+    // Video tracks / quality variants:
+    // HLS master playlists with separate audio (EXT-X-MEDIA) are exposed by mpv via `edition-list`,
+    // while muxed multi-video containers use `track-list`.
+    let mut video_tracks = Vec::new();
+    let edition_count = mpv.get_property::<i64>("edition-list/count").unwrap_or(0);
+    if edition_count > 1 {
+        let current_edition = mpv.get_property::<i64>("current-edition").ok();
+        for i in 0..edition_count {
+            let id = mpv
+                .get_property::<i64>(&format!("edition-list/{i}/id"))
+                .unwrap_or(i);
+            let title = mpv
+                .get_property::<String>(&format!("edition-list/{i}/title"))
+                .unwrap_or_default();
+            let is_selected = current_edition == Some(id);
+
+            // Try to parse WxH from edition title if present (e.g., "1920x1080")
+            let (mut width, mut height) = parse_resolution_from_title(&title);
+            let mut codec = String::new();
+            let mut bitrate = None;
+            if is_selected {
+                if width.is_none() && video_w > 0 {
+                    width = Some(video_w as u32);
+                }
+                if height.is_none() && video_h > 0 {
+                    height = Some(video_h as u32);
+                }
+                codec = video_codec.clone();
+                bitrate = mpv
+                    .get_property::<i64>("video-bitrate")
+                    .ok()
+                    .filter(|&b| b > 0)
+                    .map(|b| b as u64);
+            }
+
+            video_tracks.push(VideoTrackItem {
+                id,
+                title: if title.is_empty() {
+                    format!("Quality {}", i + 1)
+                } else {
+                    title
+                },
+                codec,
+                width,
+                height,
+                bitrate,
+                selected: is_selected,
+            });
+        }
+    } else {
+        let current_vid = mpv.get_property::<i64>("vid").ok();
+        for i in 0..track_count.max(0) {
+            let track_type = mpv
+                .get_property::<String>(&format!("track-list/{i}/type"))
+                .unwrap_or_default();
+            if track_type != "video" {
+                continue;
+            }
+
+            let id = mpv
+                .get_property::<i64>(&format!("track-list/{i}/id"))
+                .unwrap_or(i + 1);
+            let title = mpv
+                .get_property::<String>(&format!("track-list/{i}/title"))
+                .unwrap_or_default();
+            let codec = mpv
+                .get_property::<String>(&format!("track-list/{i}/codec"))
+                .unwrap_or_default();
+            let width = mpv
+                .get_property::<i64>(&format!("track-list/{i}/demux-w"))
+                .ok()
+                .filter(|&w| w > 0)
+                .map(|w| w as u32);
+            let height = mpv
+                .get_property::<i64>(&format!("track-list/{i}/demux-h"))
+                .ok()
+                .filter(|&h| h > 0)
+                .map(|h| h as u32);
+            let bitrate = mpv
+                .get_property::<i64>(&format!("track-list/{i}/hls-bitrate"))
+                .or_else(|_| mpv.get_property::<i64>(&format!("track-list/{i}/demux-bitrate")))
+                .ok()
+                .filter(|&b| b > 0)
+                .map(|b| b as u64);
+            let is_selected = mpv
+                .get_property::<bool>(&format!("track-list/{i}/selected"))
+                .unwrap_or(false)
+                || current_vid == Some(id);
+
+            video_tracks.push(VideoTrackItem {
+                id,
+                title,
+                codec,
+                width,
+                height,
+                bitrate,
+                selected: is_selected,
+            });
+        }
+    }
+
     StreamMetadataPayload {
         chapters,
         embedded_subtitles,
         audio_tracks,
+        video_tracks,
         video_w,
         video_h,
         video_codec,
@@ -456,7 +571,7 @@ impl PlayerEngine for MpvEngine {
                             }
                         }
 
-                        let pending = pending_sub_state.read().unwrap().clone();
+                        let pending = pending_sub_state.write().unwrap().take();
                         if let Some(ref sub_url) = pending {
                             let _ = event_client.set_property("sub-visibility", "yes");
                             if let Some(id_str) = sub_url.strip_prefix("embedded:") {
@@ -494,7 +609,7 @@ impl PlayerEngine for MpvEngine {
                             }
                         }
 
-                        let pending = pending_sub_state.read().unwrap().clone();
+                        let pending = pending_sub_state.write().unwrap().take();
                         if let Some(ref sub_url) = pending {
                             let _ = event_client.set_property("sub-visibility", "yes");
                             if let Some(id_str) = sub_url.strip_prefix("embedded:") {
@@ -986,6 +1101,28 @@ impl PlayerEngine for MpvEngine {
         Ok(())
     }
 
+    fn set_video_track(&self, id: i64) -> Result<(), String> {
+        let _ = self.ensure_initialized();
+        let guard = self.mpv.read().map_err(|e| e.to_string())?;
+        if let Some(ref mpv) = *guard {
+            let edition_count = mpv.get_property::<i64>("edition-list/count").unwrap_or(0);
+            if edition_count > 1 {
+                if id < 0 {
+                    let _ = mpv.set_property("edition", "auto");
+                } else {
+                    let id_str = id.to_string();
+                    let _ = mpv.set_property("edition", id).or_else(|_| mpv.set_property("edition", id_str.as_str()));
+                }
+            } else if id <= 0 {
+                let _ = mpv.set_property("vid", "auto");
+            } else {
+                let id_str = id.to_string();
+                let _ = mpv.set_property("vid", id).or_else(|_| mpv.set_property("vid", id_str.as_str()));
+            }
+        }
+        Ok(())
+    }
+
     fn set_speed(&self, speed: f64) -> Result<(), String> {
         let guard = self.mpv.read().map_err(|e| e.to_string())?;
         let mpv = guard.as_ref().ok_or_else(|| "MPV is not initialized".to_string())?;
@@ -1038,8 +1175,15 @@ impl PlayerEngine for MpvEngine {
         let guard = self.mpv.read().map_err(|e| e.to_string())?;
         let mpv = guard.as_ref().ok_or_else(|| "MPV is not initialized".to_string())?;
         let mode = if include_subtitles { "subtitles" } else { "video" };
-        if let Some(path) = filepath {
-            mpv.command("screenshot-to-file", &[path, mode])
+        if let (Some(raw_name), Some(ref dir)) = (filepath, &self.screenshot_dir) {
+            let file_name = std::path::Path::new(raw_name)
+                .file_name()
+                .and_then(|n| n.to_str())
+                .filter(|n| !n.is_empty() && !n.contains(".."))
+                .ok_or_else(|| "Invalid screenshot filename".to_string())?;
+            let target = dir.join(file_name);
+            let target_str = target.to_string_lossy();
+            mpv.command("screenshot-to-file", &[target_str.as_ref(), mode])
                 .map_err(|e| format!("{:?}", e))?;
         } else {
             mpv.command("screenshot", &[mode])

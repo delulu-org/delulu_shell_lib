@@ -12,6 +12,7 @@ const MIN_QUERY_CHARS: usize = 2;
 const DEBOUNCE_MS: u64 = 220;
 const SEARCH_CACHE_TTL: Duration = Duration::from_secs(300);
 const SEARCH_CACHE_MAX_ENTRIES: usize = 64;
+const USE_DIRECT_SEARCH: bool = true;
 
 static SEARCH_GENERATION: AtomicU64 = AtomicU64::new(0);
 static SEARCH_CACHE: LazyLock<Mutex<HashMap<String, (Instant, Vec<MediaCard>)>>> =
@@ -76,7 +77,18 @@ pub async fn parse_and_search(query: &str, media_type: Option<&str>) -> Result<S
     };
     let path = format!("/search/{endpoint}?query={encoded}&include_adult=false");
 
-    let resp = tmdb::request(&path)
+    let direct_key = if USE_DIRECT_SEARCH {
+        tmdb::search_key()
+    } else {
+        String::new()
+    };
+    let req = if !direct_key.is_empty() {
+        tmdb::direct_search_request(&path, &direct_key)
+    } else {
+        tmdb::request(&path)
+    };
+
+    let resp = req
         .send()
         .await
         .map_err(|e| format!("search request failed: {e}"))?;

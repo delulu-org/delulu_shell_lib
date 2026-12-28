@@ -127,6 +127,24 @@ pub struct AudioTrackItem {
 
 #[derive(Debug, Clone, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
+pub struct VideoTrackItem {
+    pub id: i64,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub codec: String,
+    #[serde(default)]
+    pub width: Option<u32>,
+    #[serde(default)]
+    pub height: Option<u32>,
+    #[serde(default)]
+    pub bitrate: Option<u64>,
+    #[serde(default)]
+    pub selected: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
 pub struct StreamMetadataPayload {
     #[serde(default)]
     pub chapters: Vec<Chapter>,
@@ -134,6 +152,8 @@ pub struct StreamMetadataPayload {
     pub embedded_subtitles: Vec<EmbeddedSubtitleTrack>,
     #[serde(default)]
     pub audio_tracks: Vec<AudioTrackItem>,
+    #[serde(default)]
+    pub video_tracks: Vec<VideoTrackItem>,
     #[serde(default)]
     pub video_w: u64,
     #[serde(default)]
@@ -255,6 +275,11 @@ pub trait PlayerEngine: Send + Sync {
 
     /// Select active audio track by track ID (from container track-list id)
     fn set_audio_track(&self, _id: i64) -> Result<(), String> {
+        Ok(())
+    }
+
+    /// Select active video track by track ID (e.g., HLS quality variant); <= 0 restores "auto"
+    fn set_video_track(&self, _id: i64) -> Result<(), String> {
         Ok(())
     }
 

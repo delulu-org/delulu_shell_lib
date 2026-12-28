@@ -180,6 +180,14 @@ pub async fn player_set_audio_track(
 }
 
 #[tauri::command]
+pub async fn player_set_video_track(
+    engine: State<'_, Arc<dyn PlayerEngine>>,
+    id: i64,
+) -> Result<(), String> {
+    engine.set_video_track(id)
+}
+
+#[tauri::command]
 pub async fn player_set_speed(
     engine: State<'_, Arc<dyn PlayerEngine>>,
     speed: f64,

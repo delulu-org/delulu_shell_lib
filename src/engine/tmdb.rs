@@ -1,3 +1,4 @@
+use crate::engine::models::VideoItem;
 use hmac::{Hmac, Mac};
 use serde::Deserialize;
 use sha2::Sha256;
@@ -62,6 +63,30 @@ fn compute_signature(pathname: &str, timestamp: i64) -> String {
 
 fn tmdb_url(path: &str) -> String {
     format!("{}/v1{}", gateway_url(), path)
+}
+
+pub(super) fn search_key() -> String {
+    #[cfg(debug_assertions)]
+    if let Ok(val) = env::var("DELULU_SEARCH_KEY") {
+        let trimmed = val.trim();
+        if !trimmed.is_empty() {
+            return trimmed.to_string();
+        }
+    }
+    obfstr::obfstr!(env!("DELULU_SEARCH_KEY"))
+        .trim()
+        .to_string()
+}
+
+pub(super) fn direct_search_request(path: &str, key: &str) -> reqwest::RequestBuilder {
+    let base = format!("https://api.themoviedb.org/3{}", path);
+    if key.starts_with("eyJ") {
+        GLOBAL_HTTP_CLIENT.get(base).bearer_auth(key)
+    } else {
+        let sep = if base.contains('?') { '&' } else { '?' };
+        let url = format!("{base}{sep}api_key={key}");
+        GLOBAL_HTTP_CLIENT.get(url)
+    }
 }
 
 /// Signed GET request against the gateway.
@@ -197,6 +222,22 @@ pub struct TmdbCreditsRaw {
 }
 
 #[derive(Debug, Deserialize)]
+pub struct TmdbVideoRaw {
+    pub key: Option<String>,
+    pub name: Option<String>,
+    pub site: Option<String>,
+    #[serde(rename = "type")]
+    pub video_type: Option<String>,
+    pub official: Option<bool>,
+    pub published_at: Option<String>,
+}
+
+#[derive(Debug, Deserialize)]
+pub struct TmdbVideosRaw {
+    pub results: Option<Vec<TmdbVideoRaw>>,
+}
+
+#[derive(Debug, Deserialize)]
 pub struct TmdbMovieDetailsRaw {
     pub id: u64,
     pub title: Option<String>,
@@ -211,6 +252,7 @@ pub struct TmdbMovieDetailsRaw {
     pub tagline: Option<String>,
     pub credits: Option<TmdbCreditsRaw>,
     pub original_language: Option<String>,
+    pub videos: Option<TmdbVideosRaw>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -241,6 +283,7 @@ pub struct TmdbTvDetailsRaw {
     pub seasons: Option<Vec<TmdbSeasonRaw>>,
     pub credits: Option<TmdbCreditsRaw>,
     pub original_language: Option<String>,
+    pub videos: Option<TmdbVideosRaw>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -299,10 +342,63 @@ pub async fn fetch_season_episodes(tv_id: u64, season_number: u32) -> Result<Vec
     Ok(episodes)
 }
 
+fn extract_youtube_videos(raw: Option<TmdbVideosRaw>) -> Vec<VideoItem> {
+    let mut seen = std::collections::HashSet::new();
+    let mut items: Vec<VideoItem> = raw
+        .and_then(|v| v.results)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|v| {
+            if !v.site.as_deref().is_some_and(|s| s.eq_ignore_ascii_case("YouTube")) {
+                return None;
+            }
+            let video_type = v.video_type?;
+            if video_type != "Trailer" && video_type != "Teaser" {
+                return None;
+            }
+            let key = v.key.map(|k| k.trim().to_string()).filter(|k| !k.is_empty())?;
+            if !seen.insert(key.clone()) {
+                return None;
+            }
+            let name = v.name.filter(|n| !n.trim().is_empty()).unwrap_or_else(|| video_type.clone());
+            Some(VideoItem {
+                key,
+                name,
+                video_type,
+                official: v.official.unwrap_or(false),
+                published_at: v.published_at,
+            })
+        })
+        .collect();
+
+    items.sort_by(|a, b| {
+        let rank = |t: &str| if t == "Trailer" { 0u8 } else { 1u8 };
+        rank(&a.video_type)
+            .cmp(&rank(&b.video_type))
+            .then_with(|| b.official.cmp(&a.official))
+            .then_with(|| b.published_at.cmp(&a.published_at))
+    });
+    items
+}
+
+pub async fn fetch_trailer_key(media_type: &str, id: u64) -> Option<String> {
+    let mt = if media_type == "tv" { "tv" } else { "movie" };
+    let url = format!("{}?language=en-US", tmdb_url(&format!("/{}/{}/videos", mt, id)));
+    let raw: TmdbVideosRaw = Client::new()
+        .get(&url)
+        .send()
+        .await
+        .ok()?
+        .json()
+        .await
+        .ok()?;
+    extract_youtube_videos(Some(raw)).into_iter().next().map(|v| v.key)
+}
+
 pub async fn fetch_movie_details(id: u64) -> Result<DetailsPayload, String> {
     let client = Client::new();
     let url = format!(
-        "{}?language=en-US&append_to_response=images,credits&include_image_language=en,null",
+        "{}?language=en-US&append_to_response=images,credits,videos&include_image_language=en,null",
         tmdb_url(&format!("/movie/{}", id)),
     );
     let raw: TmdbMovieDetailsRaw = client
@@ -336,6 +432,8 @@ pub async fn fetch_movie_details(id: u64) -> Result<DetailsPayload, String> {
         })
         .collect();
 
+    let videos = extract_youtube_videos(raw.videos);
+
     Ok(DetailsPayload::from_tmdb(
         raw.id,
         raw.title.unwrap_or_default(),
@@ -349,13 +447,13 @@ pub async fn fetch_movie_details(id: u64) -> Result<DetailsPayload, String> {
         raw.runtime,
         logo_url,
         raw.tagline,
-    ).with_cast(cast).with_original_language(raw.original_language))
+    ).with_cast(cast).with_original_language(raw.original_language).with_videos(videos))
 }
 
 pub async fn fetch_tv_details(id: u64) -> Result<DetailsPayload, String> {
     let client = Client::new();
     let url = format!(
-        "{}?language=en-US&append_to_response=images,credits&include_image_language=en,null",
+        "{}?language=en-US&append_to_response=images,credits,videos&include_image_language=en,null",
         tmdb_url(&format!("/tv/{}", id)),
     );
     let raw: TmdbTvDetailsRaw = client
@@ -415,6 +513,8 @@ pub async fn fetch_tv_details(id: u64) -> Result<DetailsPayload, String> {
         raw.in_production.unwrap_or(false)
             || matches!(raw.status.as_deref(), Some("Returning Series") | Some("In Production")),
     );
+    let videos = extract_youtube_videos(raw.videos);
+
     let mut payload = DetailsPayload::from_tmdb(
         raw.id,
         raw.name.unwrap_or_default(),
@@ -428,7 +528,7 @@ pub async fn fetch_tv_details(id: u64) -> Result<DetailsPayload, String> {
         runtime,
         logo_url,
         raw.tagline,
-    ).with_seasons(seasons).with_cast(cast).with_original_language(raw.original_language);
+    ).with_seasons(seasons).with_cast(cast).with_original_language(raw.original_language).with_videos(videos);
     payload.end_year = end_year;
     payload.is_ongoing = is_ongoing;
     Ok(payload)
@@ -836,6 +936,58 @@ mod tests {
     fn test_compile_time_injected_hmac_signature() {
         let sig = compute_signature("/test/path", 1700000000);
         assert_eq!(sig.len(), 64, "HMAC-SHA256 signature must be 64 hex characters");
+    }
+
+    #[test]
+    fn test_extract_youtube_videos_filters_dedupes_and_sorts() {
+        let raw = Some(TmdbVideosRaw {
+            results: Some(vec![
+                TmdbVideoRaw {
+                    key: Some("clip1".into()),
+                    name: Some("Behind the Scenes".into()),
+                    site: Some("YouTube".into()),
+                    video_type: Some("Clip".into()),
+                    official: Some(true),
+                    published_at: Some("2026-01-01T00:00:00Z".into()),
+                },
+                TmdbVideoRaw {
+                    key: Some("vimeo1".into()),
+                    name: Some("Vimeo Trailer".into()),
+                    site: Some("Vimeo".into()),
+                    video_type: Some("Trailer".into()),
+                    official: Some(true),
+                    published_at: None,
+                },
+                TmdbVideoRaw {
+                    key: Some("trl_unofficial".into()),
+                    name: Some("Unofficial Trailer".into()),
+                    site: Some("YouTube".into()),
+                    video_type: Some("Trailer".into()),
+                    official: Some(false),
+                    published_at: Some("2026-02-01T00:00:00Z".into()),
+                },
+                TmdbVideoRaw {
+                    key: Some("trl_official".into()),
+                    name: Some("Official Trailer".into()),
+                    site: Some("YouTube".into()),
+                    video_type: Some("Trailer".into()),
+                    official: Some(true),
+                    published_at: Some("2026-01-15T00:00:00Z".into()),
+                },
+                TmdbVideoRaw {
+                    key: Some("trl_official".into()),
+                    name: Some("Duplicate Official Trailer".into()),
+                    site: Some("YouTube".into()),
+                    video_type: Some("Trailer".into()),
+                    official: Some(true),
+                    published_at: Some("2026-01-15T00:00:00Z".into()),
+                },
+            ]),
+        });
+
+        let videos = extract_youtube_videos(raw);
+        let keys: Vec<&str> = videos.iter().map(|v| v.key.as_str()).collect();
+        assert_eq!(keys, vec!["trl_official", "trl_unofficial"]);
     }
 }
 

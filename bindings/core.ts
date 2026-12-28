@@ -32,7 +32,6 @@ import type {
     WatchedHistoryItem,
     WatchedMutationRequest,
     MetaSliceQueryItem,
-    MetaTrailersResponse,
     MetaRatingsResponse,
     AddonType,
     CatalogResponse,
@@ -40,6 +39,8 @@ import type {
     AddonActionResponse,
     AddonHealthResponse,
     AddonApiKeyVerifyResponse,
+    AddonUpdateInfo,
+    AddonUpdatesCheckResponse,
 } from './types';
 
 export const coreApi = {
@@ -72,8 +73,6 @@ export const coreApi = {
                 token_hash: params.token_hash,
                 auth_type: params.type,
             }),
-
-        deleteAccount: (): Promise<void> => callPlugin<void>('account_delete'),
 
         logout: (): Promise<void> => callPlugin<void>('auth_logout'),
     },
@@ -360,8 +359,15 @@ export const coreApi = {
 
     // ── Catalog (/api/v1/catalog) ───────────────────────────────────────────
     catalog: {
-        get: (addonType?: AddonType): Promise<CatalogResponse> =>
-            callPlugin<CatalogResponse>('catalog_get', { addon_type: addonType }),
+        get: (params?: { addonType?: AddonType; q?: string; limit?: number; offset?: number } | AddonType): Promise<CatalogResponse> => {
+            const p = typeof params === 'string' ? { addonType: params } : (params ?? {});
+            return callPlugin<CatalogResponse>('catalog_get', {
+                addon_type: p.addonType,
+                q: p.q,
+                limit: p.limit,
+                offset: p.offset,
+            });
+        },
 
         refresh: (): Promise<{ ok: boolean; message: string }> =>
             callPlugin<{ ok: boolean; message: string }>('catalog_refresh'),
@@ -378,14 +384,48 @@ export const coreApi = {
 
     // ── Addons (/api/v1/addons) ─────────────────────────────────────────────
     addons: {
-        listInstalled: (addonType?: AddonType): Promise<InstalledAddonsResponse> =>
-            callPlugin<InstalledAddonsResponse>('addons_list', { addon_type: addonType }),
+        listInstalled: (params?: { addonType?: AddonType; q?: string; limit?: number; offset?: number } | AddonType): Promise<InstalledAddonsResponse> => {
+            const p = typeof params === 'string' ? { addonType: params } : (params ?? {});
+            return callPlugin<InstalledAddonsResponse>('addons_list', {
+                addon_type: p.addonType,
+                q: p.q,
+                limit: p.limit,
+                offset: p.offset,
+            });
+        },
 
         install: (addonType: AddonType, addonId: string): Promise<AddonActionResponse> =>
             callPlugin<AddonActionResponse>('addons_install', { addon_type: addonType, addon_id: addonId }),
 
         customInstall: (manifestUrl: string, force = false): Promise<AddonActionResponse> =>
             callPlugin<AddonActionResponse>('addons_custom_install', { manifest_url: manifestUrl, force }),
+
+        updateStateByUid: (uid: string, isEnabled: boolean): Promise<AddonActionResponse> =>
+            callPlugin<AddonActionResponse>('addons_update_state_by_uid', { uid, is_enabled: isEnabled }),
+
+        uninstallByUid: (uid: string): Promise<{ ok: boolean; deleted?: boolean }> =>
+            callPlugin<{ ok: boolean; deleted?: boolean }>('addons_uninstall_by_uid', { uid }),
+
+        getHealthByUid: (uid: string): Promise<AddonHealthResponse> =>
+            callPlugin<AddonHealthResponse>('addons_get_health_by_uid', { uid }),
+
+        setApiKeyByUid: (uid: string, apiKey: string): Promise<{ ok: boolean }> =>
+            callPlugin<{ ok: boolean }>('addons_set_api_key_by_uid', { uid, api_key: apiKey }),
+
+        deleteApiKeyByUid: (uid: string): Promise<{ ok: boolean }> =>
+            callPlugin<{ ok: boolean }>('addons_delete_api_key_by_uid', { uid }),
+
+        verifyApiKeyByUid: (uid: string, apiKey: string): Promise<AddonApiKeyVerifyResponse> =>
+            callPlugin<AddonApiKeyVerifyResponse>('addons_verify_api_key_by_uid', { uid, api_key: apiKey }),
+
+        checkUpdates: (): Promise<AddonUpdatesCheckResponse> =>
+            callPlugin<AddonUpdatesCheckResponse>('addons_check_updates'),
+
+        checkUpdateByUid: (uid: string): Promise<{ ok: boolean } & AddonUpdateInfo> =>
+            callPlugin<{ ok: boolean } & AddonUpdateInfo>('addons_check_update_by_uid', { uid }),
+
+        updateByUid: (uid: string): Promise<AddonActionResponse> =>
+            callPlugin<AddonActionResponse>('addons_update_by_uid', { uid }),
 
         updateState: (addonType: AddonType, addonId: string, isEnabled: boolean): Promise<AddonActionResponse> =>
             callPlugin<AddonActionResponse>('addons_update_state', { addon_type: addonType, addon_id: addonId, is_enabled: isEnabled }),
@@ -406,12 +446,15 @@ export const coreApi = {
             callPlugin<AddonApiKeyVerifyResponse>('addons_verify_api_key', { addon_type: addonType, addon_id: addonId, api_key: apiKey }),
     },
 
-    // ── Meta Slices (/api/v1/meta/trailers, /api/v1/meta/ratings) ───────────
+    // ── Meta Slices (/api/v1/meta/ratings) ──────────────────────────────────
     meta: {
-        getTrailers: (items: MetaSliceQueryItem[]): Promise<MetaTrailersResponse> =>
-            callPlugin<MetaTrailersResponse>('meta_get_trailers', { items }),
-
         getRatings: (items: MetaSliceQueryItem[]): Promise<MetaRatingsResponse> =>
             callPlugin<MetaRatingsResponse>('meta_get_ratings', { items }),
+    },
+
+    // ── YouTube Trailer Resolution (/api/v1/trailer/resolve) ────────────────
+    trailer: {
+        resolve: (videoIds: string[]): Promise<{ results: Array<{ video_id: string; url: string | null; is_hls: boolean; source: string | null }> }> =>
+            callPlugin('trailer_resolve', { video_ids: videoIds }),
     },
 };

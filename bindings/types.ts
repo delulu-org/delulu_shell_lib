@@ -230,12 +230,24 @@ export interface AudioTrackItem {
     selected?: boolean;
 }
 
+export interface VideoTrackItem {
+    id: number;
+    title: string;
+    codec: string;
+    width?: number | null;
+    height?: number | null;
+    bitrate?: number | null;
+    selected?: boolean;
+}
+
 export interface StreamMetadataPayload {
     chapters?: MediaChapter[];
     embeddedSubtitles?: EmbeddedSubtitleTrack[];
     embedded_subtitles?: EmbeddedSubtitleTrack[];
     audioTracks?: AudioTrackItem[];
     audio_tracks?: AudioTrackItem[];
+    videoTracks?: VideoTrackItem[];
+    video_tracks?: VideoTrackItem[];
     videoW?: number;
     videoH?: number;
     videoCodec?: string;
@@ -406,25 +418,25 @@ export interface LibraryIdsResponse {
     watched?: string[];
 }
 
-// ── Meta Slices (Trailers & Ratings) ────────────────────────────────────────
+// ── Meta Slices (Ratings) ───────────────────────────────────────────────────
+
+export type TomatometerState = 'rotten' | 'fresh' | 'certified_fresh';
+export type PopcornmeterState = 'tipped' | 'full' | 'verified_hot';
+
+export interface TomatometerRating {
+    score: number;
+    state: TomatometerState;
+}
+
+export interface PopcornmeterRating {
+    score: number;
+    state: PopcornmeterState;
+}
 
 export interface MetaSliceQueryItem {
     media_type: 'movie' | 'tv';
     tmdb_id: number;
     s?: number;
-}
-
-export interface MetaTrailerResultItem {
-    media_type: 'movie' | 'tv';
-    tmdb_id: number;
-    s?: number | null;
-    trailers: string[];
-}
-
-export interface MetaTrailersResponse {
-    ok: boolean;
-    count: number;
-    results: MetaTrailerResultItem[];
 }
 
 export interface MetaRatingResultItem {
@@ -434,6 +446,9 @@ export interface MetaRatingResultItem {
     imdb_id?: string | null;
     overall_imdb_rating?: number | null;
     episode_imdb_ratings?: Record<number, number> | null;
+    tomatometer?: TomatometerRating | null;
+    popcornmeter?: PopcornmeterRating | null;
+    metacritic_score?: number | null;
 }
 
 export interface MetaRatingsResponse {
@@ -447,6 +462,7 @@ export interface MetaRatingsResponse {
 export type AddonType = 'local' | 'http' | 'js' | 'stremio';
 
 export interface CatalogItemStatus {
+    uid: string;
     id: string;
     name: string;
     version: string;
@@ -467,10 +483,18 @@ export interface CatalogItemStatus {
 export interface CatalogResponse {
     ok: boolean;
     type?: AddonType;
+    items?: CatalogItemStatus[];
     catalog: CatalogItemStatus[];
+    total?: number;
+    limit?: number;
+    offset?: number;
+    page?: number;
+    total_pages?: number;
+    has_more?: boolean;
 }
 
 export interface InstalledAddonItem {
+    uid: string;
     addon_id: string;
     addon_type: AddonType;
     type?: AddonType;
@@ -491,6 +515,8 @@ export interface InstalledAddonItem {
     description?: string | null;
     logo?: string | null;
     manifest_url?: string | null;
+    available_version?: string | null;
+    update_available?: boolean;
     installed_at: number;
     updated_at: number;
 }
@@ -498,7 +524,29 @@ export interface InstalledAddonItem {
 export interface InstalledAddonsResponse {
     ok: boolean;
     filter?: AddonType | null;
+    items?: InstalledAddonItem[];
     addons: InstalledAddonItem[];
+    total?: number;
+    limit?: number;
+    offset?: number;
+    page?: number;
+    total_pages?: number;
+    has_more?: boolean;
+}
+
+export interface AddonUpdateInfo {
+    uid: string;
+    addon_id: string;
+    type: AddonType;
+    current_version: string;
+    available_version?: string | null;
+    update_available: boolean;
+}
+
+export interface AddonUpdatesCheckResponse {
+    ok: boolean;
+    updates: AddonUpdateInfo[];
+    checked_at: number;
 }
 
 export interface AddonActionResponse {
@@ -554,6 +602,13 @@ export type DeepLinkPayload =
           };
       }
     | {
+          kind: 'AddonInstall';
+          payload: {
+              raw_url: string;
+              manifest_url: string;
+          };
+      }
+    | {
           kind: 'Unknown';
           payload: {
               raw_url: string;
@@ -567,6 +622,11 @@ export interface DeepLinkAuthEventPayload {
     token_hash?: string | null;
     /** Serialized key is `type` (matches the Rust-side serde rename). */
     type?: string | null;
+}
+
+export interface DeepLinkAddonInstallEventPayload {
+    raw_url: string;
+    manifest_url: string;
 }
 
 // ── TMDB & Layout Engine Models ─────────────────────────────────────────────
@@ -651,6 +711,14 @@ export interface SeasonItem {
     episodes: EpisodeItem[];
 }
 
+export interface VideoItem {
+    key: string;
+    name: string;
+    video_type: string;
+    official: boolean;
+    published_at?: string | null;
+}
+
 export interface DetailsPayload {
     id: number;
     title: string;
@@ -668,6 +736,7 @@ export interface DetailsPayload {
     logo_url?: string | null;
     tagline?: string | null;
     original_language?: string | null;
+    videos?: VideoItem[];
 }
 
 export interface PersonExternalIds {

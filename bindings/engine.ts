@@ -26,6 +26,9 @@ export const engineApi = {
      */
     getHomeFeed: (): Promise<HomeFeed> => callPlugin<HomeFeed>('get_home_feed'),
 
+    getTrailerKeys: (items: Array<{ media_type: string; tmdb_id: number }>): Promise<Array<{ media_type: string; tmdb_id: number; video_id: string | null }>> =>
+        callPlugin('get_trailer_keys', { items }),
+
     /**
      * Retrieve paginated movies feed, optionally filtered by mood tag.
      */
@@ -155,9 +158,6 @@ export const engineApi = {
 
     cloudCallback: (params: { url?: string; code?: string; state?: string; token_hash?: string; type?: string }): Promise<AccountResponse> =>
         coreApi.auth.cloudCallback(params),
-
-    deleteAccount: (): Promise<void> =>
-        coreApi.auth.deleteAccount(),
 
     logoutAccount: (): Promise<void> =>
         coreApi.auth.logout(),
