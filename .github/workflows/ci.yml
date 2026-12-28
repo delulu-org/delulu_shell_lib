@@ -22,6 +22,9 @@ jobs:
       - name: Rust cache
         uses: Swatinem/rust-cache@v2
 
+      - name: Remove local developer cargo config in CI
+        run: Remove-Item -Path .cargo/config.toml -Force -ErrorAction SilentlyContinue
+
       - name: Check library
         run: cargo check
 
