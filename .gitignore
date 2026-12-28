@@ -5,3 +5,4 @@ Cargo.lock
 .env.local
 .env.*.local
 *.dll
+.cargo/config.toml
