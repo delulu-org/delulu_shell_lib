@@ -174,6 +174,8 @@ pub struct StreamMetadataPayload {
     pub color_matrix: String,
     #[serde(default)]
     pub fps: f64,
+    #[serde(default)]
+    pub audio_normalized: bool,
 }
 
 /// Generic multiplatform contract that every underlying playback engine must fulfill

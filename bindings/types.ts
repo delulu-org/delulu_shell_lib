@@ -258,6 +258,8 @@ export interface StreamMetadataPayload {
     colorPrimaries?: string;
     colorMatrix?: string;
     fps?: number;
+    audioNormalized?: boolean;
+    audio_normalized?: boolean;
     video_w?: number;
     video_h?: number;
     video_codec?: string;

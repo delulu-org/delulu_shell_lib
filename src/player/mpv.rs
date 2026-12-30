@@ -350,6 +350,9 @@ fn extract_mpv_metadata(mpv: &Mpv) -> StreamMetadataPayload {
         }
     }
 
+    let current_af: String = mpv.get_property("af").unwrap_or_default();
+    let audio_normalized = current_af.contains("dynaudnorm") || current_af.contains("loudnorm");
+
     StreamMetadataPayload {
         chapters,
         embedded_subtitles,
@@ -365,6 +368,7 @@ fn extract_mpv_metadata(mpv: &Mpv) -> StreamMetadataPayload {
         color_primaries,
         color_matrix,
         fps,
+        audio_normalized,
     }
 }
 
