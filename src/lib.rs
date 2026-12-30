@@ -161,6 +161,7 @@ pub fn invoke_handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> 
         presence::presence_set_enabled,
         presence::presence_update_playback,
         presence::presence_clear,
+        presence::presence_get_status,
     ]
 }
 

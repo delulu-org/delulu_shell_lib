@@ -14,6 +14,24 @@ import type {
     StreamMetadataPayload,
 } from './types';
 
+export interface PresenceMedia {
+    title: string;
+    mediaType?: string;
+    seasonNumber?: number | null;
+    episodeNumber?: number | null;
+    episodeName?: string | null;
+    posterUrl?: string | null;
+    releaseYear?: string | null;
+}
+
+export interface PresenceStatus {
+    enabled: boolean;
+    connected: boolean;
+    hasMedia: boolean;
+    playing: boolean;
+    showing: boolean;
+}
+
 export const playerApi = {
     /** Attach native window handle */
     initWindow: (windowHandle: number): Promise<void> =>
@@ -137,6 +155,18 @@ export const playerApi = {
             filepath: filepath ?? null,
             includeSubtitles,
         }),
+
+    /** Set active media metadata for Discord Rich Presence during playback */
+    setPresenceMedia: (media: PresenceMedia): Promise<void> =>
+        callPlugin<void>('presence_set_media', { media }),
+
+    /** Enable or disable Discord Rich Presence at runtime */
+    setPresenceEnabled: (enabled: boolean): Promise<void> =>
+        callPlugin<void>('presence_set_enabled', { enabled }),
+
+    /** Fetch current Discord Rich Presence status */
+    getPresenceStatus: (): Promise<PresenceStatus> =>
+        callPlugin<PresenceStatus>('presence_get_status'),
 
     // ── Event Subscriptions ─────────────────────────────────────────────────
 

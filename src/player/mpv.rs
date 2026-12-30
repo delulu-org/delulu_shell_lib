@@ -375,6 +375,7 @@ pub struct MpvEngine {
     screenshot_dir: Option<PathBuf>,
     mpv: Arc<RwLock<Option<Arc<Mpv>>>>,
     is_video_ready: Arc<AtomicBool>,
+    is_replacing: Arc<AtomicBool>,
     is_curved_display: Arc<AtomicBool>,
     has_explicit_subtitle: Arc<AtomicBool>,
     pending_subtitle: Arc<RwLock<Option<String>>>,
@@ -397,6 +398,7 @@ impl MpvEngine {
             screenshot_dir,
             mpv: Arc::new(RwLock::new(None)),
             is_video_ready: Arc::new(AtomicBool::new(false)),
+            is_replacing: Arc::new(AtomicBool::new(false)),
             is_curved_display: Arc::new(AtomicBool::new(false)),
             has_explicit_subtitle: Arc::new(AtomicBool::new(false)),
             pending_subtitle: Arc::new(RwLock::new(None)),
@@ -527,6 +529,7 @@ impl PlayerEngine for MpvEngine {
         let events = Arc::clone(&self.events);
         let presence = self.presence.clone();
         let ready_state = Arc::clone(&self.is_video_ready);
+        let replacing_state = Arc::clone(&self.is_replacing);
         let explicit_sub_state = Arc::clone(&self.has_explicit_subtitle);
         let pending_sub_state = Arc::clone(&self.pending_subtitle);
         let pending_audio_state = Arc::clone(&self.pending_audio_track);
@@ -559,6 +562,7 @@ impl PlayerEngine for MpvEngine {
 
                 match event {
                     Event::FileLoaded => {
+                        replacing_state.store(false, Ordering::SeqCst);
                         // Header & container parsed: metadata and duration are available for HUD badges,
                         // but the first video frame has NOT yet rendered to the Direct3D swapchain!
                         let pending_aid = *pending_audio_state.read().unwrap();
@@ -771,7 +775,12 @@ impl PlayerEngine for MpvEngine {
                         emit_payload(&*events, "player:ended", PlaybackEndedPayload {
                             reason: reason_str,
                         });
-                        clear_presence(presence.as_ref());
+                        let skip_clear = matches!(reason, libmpv2::mpv_end_file_reason::Redirect)
+                            || (matches!(reason, libmpv2::mpv_end_file_reason::Stop)
+                                && replacing_state.swap(false, Ordering::SeqCst));
+                        if !skip_clear {
+                            clear_presence(presence.as_ref());
+                        }
                     }
                     Event::Shutdown => break,
                     _ => {}
@@ -799,14 +808,18 @@ impl PlayerEngine for MpvEngine {
         emit_payload(&*self.events, "player:video-ready", VideoReadyPayload { ready: false });
 
         // 2. Load the file (reset per-file zoom from any Ctrl+Scroll zooming)
+        // Guard EndFile(Stop) from `loadfile replace` so switching sources doesn't wipe Discord presence.
+        self.is_replacing.store(true, Ordering::SeqCst);
         let _ = mpv.set_property("video-zoom", 0.0);
-        if let Some(start) = start_time {
+        let load_res = if let Some(start) = start_time {
             let start_opt = format!("start={}", start);
             mpv.command("loadfile", &[url, "replace", &start_opt])
-                .map_err(|e| format!("Failed to load file: {:?}", e))?;
         } else {
             mpv.command("loadfile", &[url, "replace"])
-                .map_err(|e| format!("Failed to load file: {:?}", e))?;
+        };
+        if let Err(e) = load_res {
+            self.is_replacing.store(false, Ordering::SeqCst);
+            return Err(format!("Failed to load file: {:?}", e));
         }
 
         // 3. Unpause
@@ -912,6 +925,7 @@ impl PlayerEngine for MpvEngine {
         if let Some(ref mpv) = *guard {
             self.has_explicit_subtitle.store(false, Ordering::SeqCst);
             *self.pending_subtitle.write().unwrap() = None;
+            self.is_replacing.store(false, Ordering::SeqCst);
             self.is_video_ready.store(false, Ordering::SeqCst);
             emit_payload(&*self.events, "player:video-ready", VideoReadyPayload { ready: false });
             clear_presence(self.presence.as_ref());

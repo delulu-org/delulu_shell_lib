@@ -1,8 +1,9 @@
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use super::payload::{
-    build_activity, signature, PresenceMedia, PresenceSnapshot, PUSH_INTERVAL_MS,
+    build_activity, signature, PresenceMedia, PresenceSnapshot, PresenceStatus, PUSH_INTERVAL_MS,
     RETRY_INTERVAL_MS, SEEK_TOLERANCE_MS,
 };
 use super::transport::{connect_default, DiscordTransport};
@@ -39,6 +40,7 @@ struct TransportState {
 /// Manages Discord Rich Presence lifecycle without blocking playback event threads.
 pub struct DiscordPresenceManager {
     shared: Arc<(Mutex<SnapshotState>, Condvar)>,
+    connected: Arc<AtomicBool>,
 }
 
 impl Default for DiscordPresenceManager {
@@ -50,12 +52,37 @@ impl Default for DiscordPresenceManager {
 impl DiscordPresenceManager {
     pub fn new() -> Self {
         let shared = Arc::new((Mutex::new(SnapshotState::default()), Condvar::new()));
+        let connected = Arc::new(AtomicBool::new(false));
         let worker_shared = Arc::clone(&shared);
+        let worker_connected = Arc::clone(&connected);
         // Named-pipe connect/read on Windows can block; keep all I/O off the MPV event thread.
         let _ = std::thread::Builder::new()
             .name("discord-presence".to_string())
-            .spawn(move || Self::worker_loop(worker_shared));
-        Self { shared }
+            .spawn(move || Self::worker_loop(worker_shared, worker_connected));
+        Self { shared, connected }
+    }
+
+    pub fn status(&self) -> PresenceStatus {
+        let connected = self.connected.load(Ordering::Relaxed);
+        let (enabled, has_media, playing) = self
+            .shared
+            .0
+            .lock()
+            .map(|g| {
+                (
+                    g.enabled,
+                    g.has_media,
+                    g.snapshot.is_playing_for_presence(),
+                )
+            })
+            .unwrap_or((false, false, false));
+        PresenceStatus {
+            enabled,
+            connected,
+            has_media,
+            playing,
+            showing: enabled && connected && has_media && playing,
+        }
     }
 
     fn update_snapshot<F: FnOnce(&mut SnapshotState)>(&self, f: F) {
@@ -113,7 +140,10 @@ impl DiscordPresenceManager {
         }
     }
 
-    fn worker_loop(shared: Arc<(Mutex<SnapshotState>, Condvar)>) {
+    fn worker_loop(
+        shared: Arc<(Mutex<SnapshotState>, Condvar)>,
+        connected: Arc<AtomicBool>,
+    ) {
         let mut io = TransportState::default();
         let (lock, cvar) = &*shared;
         loop {
@@ -153,6 +183,8 @@ impl DiscordPresenceManager {
                 io.last_attempt = None;
             }
             Self::evaluate(&snap, &mut io);
+            let is_open = io.transport.as_ref().is_some_and(|t| t.is_open());
+            connected.store(is_open, Ordering::Relaxed);
         }
     }
 

@@ -8,7 +8,7 @@ use std::sync::Arc;
 use tauri::State;
 
 pub use manager::DiscordPresenceManager;
-pub use payload::PresenceMedia;
+pub use payload::{PresenceMedia, PresenceStatus};
 pub use transport::{register_mobile_transport, DiscordTransport};
 
 #[cfg(feature = "tauri")]
@@ -54,4 +54,12 @@ pub async fn presence_clear(
 ) -> Result<(), String> {
     presence.clear();
     Ok(())
+}
+
+#[cfg(feature = "tauri")]
+#[tauri::command]
+pub async fn presence_get_status(
+    presence: State<'_, Arc<DiscordPresenceManager>>,
+) -> Result<PresenceStatus, String> {
+    Ok(presence.status())
 }

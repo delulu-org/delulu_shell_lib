@@ -54,23 +54,12 @@ pub async fn get_person_feed(id: u64) -> Result<PersonPayload, String> {
 
 #[tauri::command]
 pub async fn get_player_meta(
-    presence: tauri::State<'_, std::sync::Arc<crate::presence::DiscordPresenceManager>>,
     media_type: String,
     id: u64,
     season_number: Option<u32>,
     episode_number: Option<u32>,
 ) -> Result<PlayerMetaPayload, String> {
-    let meta = layouts::details::get_player_meta(&media_type, id, season_number, episode_number).await?;
-    presence.set_media(crate::presence::PresenceMedia {
-        title: meta.title.clone(),
-        media_type: meta.media_type.clone(),
-        season_number,
-        episode_number,
-        episode_name: meta.episode_name.clone(),
-        poster_url: meta.poster_path.clone(),
-        release_year: meta.release_year.clone(),
-    });
-    Ok(meta)
+    layouts::details::get_player_meta(&media_type, id, season_number, episode_number).await
 }
 
 #[tauri::command]

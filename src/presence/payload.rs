@@ -42,6 +42,16 @@ pub struct PresenceSnapshot {
     pub duration_secs: f64,
 }
 
+#[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct PresenceStatus {
+    pub enabled: bool,
+    pub connected: bool,
+    pub has_media: bool,
+    pub playing: bool,
+    pub showing: bool,
+}
+
 impl PresenceSnapshot {
     pub fn is_playing_for_presence(&self) -> bool {
         self.is_playing || self.is_buffering
@@ -93,20 +103,36 @@ pub fn state_line(media: &PresenceMedia) -> String {
     clip(&parts.join(" · "), MAX_STATE)
 }
 
+fn format_timestamp(secs: f64) -> String {
+    let total = secs.max(0.0) as u64;
+    let h = total / 3600;
+    let m = (total % 3600) / 60;
+    let s = total % 60;
+    if h > 0 {
+        format!("{h:02}:{m:02}:{s:02}")
+    } else {
+        format!("{m:02}:{s:02}")
+    }
+}
+
 /// Dedupe key for everything visible on the card except the live position tick.
 pub fn signature(snap: &PresenceSnapshot) -> String {
     let m = &snap.media;
+    let playing = snap.is_playing_for_presence();
     let dur_s = snap.duration_secs.max(0.0) as u64;
+    let paused_pos_s = if playing {
+        0
+    } else {
+        snap.position_secs.max(0.0) as u64
+    };
     format!(
-        "{}|{}|{}|{}|{}|{}|playing={}|dur={}",
+        "{}|{}|{}|{}|{}|{}|playing={playing}|dur={dur_s}|ppos={paused_pos_s}",
         m.title.trim(),
         m.media_type.trim(),
         m.season_number.map(|v| v.to_string()).unwrap_or_default(),
         m.episode_number.map(|v| v.to_string()).unwrap_or_default(),
         m.episode_name.as_deref().unwrap_or("").trim(),
         m.poster_url.as_deref().unwrap_or("").trim(),
-        snap.is_playing_for_presence(),
-        dur_s,
     )
 }
 
@@ -130,6 +156,10 @@ pub fn build_activity(snap: &PresenceSnapshot, now_ms: u64) -> Value {
     let base_state = state_line(&snap.media);
     let display_state = if playing {
         base_state
+    } else if duration_ms > 0 {
+        let pos_str = format_timestamp(snap.position_secs.min(snap.duration_secs.max(0.0)));
+        let dur_str = format_timestamp(snap.duration_secs);
+        clip(&format!("Paused · {pos_str} / {dur_str}"), MAX_STATE)
     } else {
         clip(&format!("Paused · {base_state}"), MAX_STATE)
     };
@@ -227,5 +257,23 @@ mod tests {
         snap.media.poster_url = Some("https://image.tmdb.org/t/p/w500/dune.jpg".into());
         let sig2 = signature(&snap);
         assert_ne!(sig1, sig2);
+    }
+
+    #[test]
+    fn paused_activity_shows_frozen_position_and_runtime_in_state() {
+        let snap = PresenceSnapshot {
+            media: PresenceMedia {
+                title: "Harry Potter".into(),
+                release_year: Some("2001".into()),
+                ..Default::default()
+            },
+            is_playing: false,
+            is_buffering: false,
+            position_secs: 4496.0, // 01:14:56
+            duration_secs: 9531.0, // 02:38:51
+        };
+        let act = build_activity(&snap, 1_700_000_000_000);
+        assert_eq!(act["state"], "Paused · 01:14:56 / 02:38:51");
+        assert!(act.get("timestamps").is_none());
     }
 }

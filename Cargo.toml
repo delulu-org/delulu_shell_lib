@@ -1,6 +1,6 @@
 [package]
 name = "delulu_shell_lib"
-version = "1.1.0"
+version = "1.1.1"
 description = "Shared multiplatform Rust runtime, bridge, player engine, and TypeScript bindings for Delulu (Desktop & Mobile)"
 edition = "2021"
 
@@ -16,7 +16,7 @@ tauri = { version = "2", features = [], optional = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 dotenvy = "0.15"
-delulu_core = { git = "https://github.com/delulu-org/delulu_core.git", tag = "v0.2.0" }
+delulu_core = { git = "https://github.com/delulu-org/delulu_core.git", tag = "v0.2.1" }
 directories = "6"
 rand = "0.8"
 tracing = "0.1"
