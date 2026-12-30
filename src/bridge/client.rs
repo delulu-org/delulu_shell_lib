@@ -955,6 +955,11 @@ impl CoreBridge {
         self.execute_json(req).await
     }
 
+    pub async fn get_health(&self) -> Result<Value, String> {
+        let req = self.request(Method::GET, "/api/v1/health").await?;
+        self.execute_json(req).await
+    }
+
     pub async fn get_addon_health(&self, addon_type: &str, addon_id: &str) -> Result<Value, String> {
         let path = format!("/api/v1/addons/{}/{}/health", addon_type, addon_id);
         let req = self.request(Method::GET, &path).await?;

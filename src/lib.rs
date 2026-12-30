@@ -124,6 +124,7 @@ pub fn invoke_handler<R: tauri::Runtime>() -> impl Fn(tauri::ipc::Invoke<R>) -> 
         commands::get_core_session,
         commands::app_toggle_fullscreen,
         commands::app_is_fullscreen,
+        bridge::commands::get_component_versions,
 
         // ── Player Commands ──────────────────────────────────────────────
         player::commands::player_init_window,

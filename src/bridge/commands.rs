@@ -531,6 +531,29 @@ pub async fn trailer_resolve(
     bridge.resolve_trailers(video_ids).await
 }
 
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ComponentVersions {
+    pub core_version: Option<String>,
+    pub shell_version: String,
+}
+
+#[tauri::command]
+pub async fn get_component_versions(
+    bridge: State<'_, CoreBridge>,
+) -> Result<ComponentVersions, String> {
+    let core_version = bridge
+        .get_health()
+        .await
+        .ok()
+        .and_then(|v| v.get("version").and_then(|s| s.as_str()).map(str::to_string));
+
+    Ok(ComponentVersions {
+        core_version,
+        shell_version: env!("CARGO_PKG_VERSION").to_string(),
+    })
+}
+
 
 
 

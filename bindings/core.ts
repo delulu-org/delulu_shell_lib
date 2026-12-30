@@ -457,4 +457,8 @@ export const coreApi = {
         resolve: (videoIds: string[]): Promise<{ results: Array<{ video_id: string; url: string | null; is_hls: boolean; source: string | null }> }> =>
             callPlugin('trailer_resolve', { video_ids: videoIds }),
     },
+
+    // ── Component Versions (Core live health + Shell compile-time version) ───
+    getComponentVersions: (): Promise<{ coreVersion: string | null; shellVersion: string }> =>
+        callPlugin('get_component_versions'),
 };
